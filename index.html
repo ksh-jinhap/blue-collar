@@ -7033,4 +7033,93 @@ window.__hrMonthlyReconciliation={monthRow,renderPanel,orgBase,flowOf,rosterHire
   }return output;};
 })();
 </script>
+
+<style>
+.hr-trace-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.hr-trace-summary .card{margin:0}.hr-trace-summary .num{font-size:22px;font-weight:700}
+.hr-trace-toolbar{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0}
+.hr-trace-toolbar label{display:grid;gap:4px;font-size:12px}.hr-trace-toolbar select,.hr-trace-toolbar input{min-width:100px}
+.hr-trace-table td,.hr-trace-table th{vertical-align:middle}.hr-trace-difference{color:#b42318;font-weight:700}
+.hr-trace-note{font-size:12px;color:var(--muted,#65748b);line-height:1.65}
+.hr-trace-panel details{margin-top:12px}.hr-trace-panel summary{cursor:pointer;font-weight:600}
+@media(max-width:760px){.hr-trace-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<script id="hrMonthEndTraceV1">
+(function(){
+'use strict';
+const recon=window.__hrMonthlyReconciliation;
+if(!recon)return;
+const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const val=v=>Number.isFinite(Number(v))?Number(v):0;
+const signed=v=>(v>0?'+':'')+v;
+const dateOnly=v=>String(v||'').slice(0,10);
+const mKey=(y,m)=>Number(y)+'-'+String(Number(m)).padStart(2,'0');
+const snap=(y,m)=>(db.snapshots||[]).find(s=>Number(s.year)===Number(y)&&Number(s.month)===Number(m));
+const prev=(y,m)=>m===1?snap(y-1,12):snap(y,m-1);
+const currentKst=()=>{const p=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric'}).formatToParts(new Date());return {year:Number(p.find(v=>v.type==='year')?.value),month:Number(p.find(v=>v.type==='month')?.value)};};
+let selectedYear=2026,selectedMonth=11,onlyDiff=true,chosenOrg='';
+const orgLabel=k=>k.split('␟').map(x=>x||'(미지정)').join(' / ');
+const orgKeys=s=>Object.keys(s?.units||{});
+const flowKeys=s=>Object.keys(s?.flow_units||{});
+function calculate(){
+ const y=selectedYear,m=selectedMonth,s=snap(y,m),p=prev(y,m);
+ const now=currentKst(),isPast=y<now.year||(y===now.year&&m<now.month);
+ if(!s||!p||!isPast)return {available:false,s,p,reason:!s?'선택월 월말 기록이 없습니다.':!p?'전월 말 기록이 없습니다.':'현재월 또는 아직 끝나지 않은 월입니다. 확정 이후 비교할 수 있습니다.'};
+ const keys=[...new Set([...orgKeys(s),...orgKeys(p),...flowKeys(s),...Object.keys(s.hr_manual_flow||{})])].sort((a,b)=>a.localeCompare(b,'ko'));
+ const data=keys.map(k=>{const c=k.split('␟')[0]||'(미지정)',old=val(p.units?.[k]),end=val(s.units?.[k]),hires=recon.orgHires(s,y,m,k),exits=val(recon.flowOf(s,k).exits),actual=end-old,expected=hires-exits;return {k,corp:c,old,end,hires,exits,expected,actual,diff:actual-expected};});
+ const sum=field=>data.reduce((n,r)=>n+r[field],0);
+ const rows={old:sum('old'),end:sum('end'),hires:recon.monthHires(s,y,m,new Set(keys)),exits:sum('exits')};
+ rows.expected=rows.hires-rows.exits;rows.actual=rows.end-rows.old;rows.diff=rows.actual-rows.expected;
+ // Employee roster hires may sit outside a stored snapshot organization.
+ const allocatedHires=sum('hires');const unallocated=rows.hires-allocatedHires;
+ const byCorp=new Map();for(const r of data){if(!byCorp.has(r.corp))byCorp.set(r.corp,{corp:r.corp,old:0,end:0,hires:0,exits:0,expected:0,actual:0,diff:0,orgCount:0});const c=byCorp.get(r.corp);for(const k of ['old','end','hires','exits','expected','actual','diff'])c[k]+=r[k];c.orgCount++;}
+ return {available:true,s,p,data,rows,corporations:[...byCorp.values()],unallocated};
+}
+function eventDate(e){let v=dateOnly(e.exit_date);if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;try{if(typeof exitDate==='function')return dateOnly(exitDate(e));}catch(_){}return '';}
+function evidenceRows(info){
+ const period=mKey(selectedYear,selectedMonth),org=chosenOrg;
+ const list=(db.employees||[]).filter(e=>{
+  const k=[e.corporation||'',e.headquarters||'',e.department||''].join('␟');
+  return (!org||k===org)&& (dateOnly(e.hire_date).startsWith(period)||eventDate(e).startsWith(period));
+ }).map(e=>{const hire=dateOnly(e.hire_date),exit=eventDate(e),type=[hire.startsWith(period)?'입사':'',exit.startsWith(period)?'퇴사':''].filter(Boolean).join('·');return {e,type,hire,exit};});
+ const history=(db.history||[]).filter(h=>dateOnly(h.event_date).startsWith(period)&&/발령|전입|전출|소속|부서|이동/.test([h.event_type,h.title,h.description].join(' '))&&(!org||[h.department||'',h.previous_department||'',h.appointed_department||''].some(x=>org.split('␟').includes(x)))).slice(0,50);
+ return {list,history};
+}
+function panel(){
+ const info=calculate();
+ let out=`<section class="panel hr-trace-panel" id="hrMonthEndTracePanel"><div class="report-head"><div><h2>월말 인원 차이 원인 추적</h2><p class="hr-trace-note">전월 말 + 당월 입사 − 당월 퇴사와 저장된 당월 말 인원을 대조하고, 조직별 차이 및 관련 직원 기록을 추적합니다. <b>조회 전용이며 저장된 자료를 변경하지 않습니다.</b></p></div></div>
+ <div class="hr-trace-toolbar"><label>연도<input type="number" id="hrTraceYear" min="2000" max="2100" value="${selectedYear}"></label><label>월<select id="hrTraceMonth">${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${selectedMonth===i+1?'selected':''}>${i+1}월</option>`).join('')}</select></label><label style="display:flex;align-items:center;gap:6px;padding-bottom:7px"><input id="hrTraceOnlyDiff" type="checkbox" ${onlyDiff?'checked':''}>차이가 있는 조직만</label><button class="btn" data-hr-trace-refresh>다시 계산</button></div>`;
+ if(!info.available)return out+`<p class="notice">${safe(info.reason)}</p></section>`;
+ const r=info.rows,all=info.data,filtered=all.filter(x=>!onlyDiff||x.diff!==0);
+ const diffClass=x=>x?'hr-trace-difference':'';
+ const row=(x,isCorp=false)=>`<tr><td>${isCorp?safe(x.corp):safe(x.k.split('␟')[0])}</td>${isCorp?'<td colspan="2">법인 합계</td>':`<td>${safe(x.k.split('␟')[1])}</td><td>${safe(x.k.split('␟')[2])}</td>`}<td class="right">${x.old}</td><td class="right">${x.hires}</td><td class="right">${x.exits}</td><td class="right">${x.expected>0?'+':''}${x.expected}</td><td class="right">${x.end}</td><td class="right">${signed(x.actual)}</td><td class="right ${diffClass(x.diff)}">${signed(x.diff)}</td>${isCorp?'':'<td><button class="btn tiny" data-hr-trace-org="'+encodeURIComponent(x.k)+'">직원 기록</button></td>'}</tr>`;
+ out+=`<div class="hr-trace-summary"><div class="card"><div class="label">전월 말 인원</div><div class="num">${r.old}명</div></div><div class="card"><div class="label">입사 / 퇴사</div><div class="num">${r.hires} / ${r.exits}명</div></div><div class="card"><div class="label">예상 / 저장 인원</div><div class="num">${r.old+r.expected} / ${r.end}명</div></div><div class="card"><div class="label">전체 차이</div><div class="num ${diffClass(r.diff)}">${signed(r.diff)}명</div></div></div>
+ <p class="hr-trace-note">계산식: ${r.old}명 + ${r.hires}명 − ${r.exits}명 = <b>${r.old+r.expected}명</b> (예상) / 저장된 월말 <b>${r.end}명</b>. 차이 ${signed(r.diff)}명. 입사는 ${mKey(selectedYear,selectedMonth)>='2026-10'?'직원별 입사일':'과거 월말 등록자료'} 기준이며, 퇴사는 기존 월별 저장실적 기준입니다.</p>
+ <h3 style="margin-top:18px">법인별 원인 범위</h3><div class="tablewrap"><table class="hr-trace-table"><thead><tr><th>법인</th><th colspan="2">구분</th><th class="right">전월 말</th><th class="right">입사</th><th class="right">퇴사</th><th class="right">순증감</th><th class="right">당월 말</th><th class="right">실제 증감</th><th class="right">차이</th></tr></thead><tbody>${info.corporations.map(x=>row(x,true)).join('')}</tbody></table></div>
+ <h3 style="margin-top:20px">조직별 차이 상세</h3><div class="tablewrap"><table class="hr-trace-table"><thead><tr><th>법인</th><th>본부</th><th>부서</th><th class="right">전월 말</th><th class="right">입사</th><th class="right">퇴사</th><th class="right">순증감</th><th class="right">당월 말</th><th class="right">실제 증감</th><th class="right">차이</th><th>확인</th></tr></thead><tbody>${filtered.length?filtered.map(x=>row(x)).join(''):'<tr><td colspan="11" class="empty">표시할 조직별 차이가 없습니다.</td></tr>'}</tbody></table></div>`;
+ if(info.unallocated!==0)out+=`<p class="notice">주의: 직원명부의 당월 입사 ${r.hires}명 중 ${Math.abs(info.unallocated)}명이 월말 기록의 조직 키에 연결되지 않았습니다. 소속명 변경 또는 월말 자료 누락을 확인해야 하며 조직별 차이의 합계와 전체 차이는 다를 수 있습니다.</p>`;
+ if(!chosenOrg||!all.some(x=>x.k===chosenOrg))chosenOrg=filtered.find(x=>x.diff)?.k||all[0]?.k||'';
+ const evidence=evidenceRows(info);
+ out+=`<details open><summary>관련 직원·발령 이력 확인 ${chosenOrg?'— '+safe(orgLabel(chosenOrg)):''}</summary><p class="hr-trace-note">직원명부의 <b>현재 소속</b>으로 묶은 입퇴사 후보입니다. 과거 월말 당시 소속과 다를 수 있으며, 누락된 직원이나 차이의 원인을 자동 확정하는 자료가 아닙니다.</p><div class="tablewrap"><table><thead><tr><th>사번</th><th>성명</th><th>현재 소속</th><th>구분</th><th>입사일</th><th>퇴사일</th></tr></thead><tbody>${evidence.list.length?evidence.list.map(x=>`<tr><td>${safe(x.e.employee_no)}</td><td>${safe(x.e.name)}</td><td>${safe([x.e.corporation,x.e.headquarters,x.e.department].join(' / '))}</td><td>${safe(x.type)}</td><td>${safe(x.hire)}</td><td>${safe(x.exit)}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">현재 직원명부에서 확인되는 해당 월 입퇴사 직원이 없습니다.</td></tr>'}</tbody></table></div>
+ <h4>해당 월 관련 발령 기록 (최대 50건)</h4><div class="tablewrap"><table><thead><tr><th>일자</th><th>대상</th><th>구분</th><th>내용</th></tr></thead><tbody>${evidence.history.length?evidence.history.map(h=>{const e=(db.employees||[]).find(x=>String(x.id)===String(h.employee_id));return `<tr><td>${safe(h.event_date)}</td><td>${safe(e?.name||'기록만 존재')}</td><td>${safe(h.title||h.event_type)}</td><td>${safe(h.description||'')}</td></tr>`;}).join(''):'<tr><td colspan="4" class="empty">조건에 맞는 발령 기록이 없습니다. 기록이 없다고 해서 이동이 없었다는 뜻은 아닙니다.</td></tr>'}</tbody></table></div></details>
+ <p class="hr-trace-note">주의: 법인·부서별 차이가 상쇄되면 전체 차이는 0이어도 조직별 차이가 존재할 수 있습니다. 조직 변경 이력, 월말 자료의 조직명 표기, 입퇴사 반영 시점을 대조하세요. 수치 자동 정정·저장은 수행하지 않습니다.</p></section>`;
+ return out;
+}
+const original=window.render;
+window.render=function(){const result=original.apply(this,arguments);if(view==='quality'){
+ const content=document.getElementById('content');
+ if(content&&!content.querySelector('#hrMonthEndTracePanel')){const anchor=content.querySelector('#hrMonthlyReconPanel');if(anchor)anchor.insertAdjacentHTML('afterend',panel());else content.insertAdjacentHTML('afterbegin',panel());}
+ }return result;};
+document.addEventListener('change',e=>{
+ if(e.target.id==='hrTraceYear'){let y=Number(e.target.value);if(Number.isInteger(y)&&y>=2000&&y<=2100){selectedYear=y;chosenOrg='';render();}}
+ if(e.target.id==='hrTraceMonth'){selectedMonth=Number(e.target.value);chosenOrg='';render();}
+ if(e.target.id==='hrTraceOnlyDiff'){onlyDiff=e.target.checked;render();}
+});
+document.addEventListener('click',e=>{
+ const org=e.target.closest('[data-hr-trace-org]');if(org){chosenOrg=decodeURIComponent(org.getAttribute('data-hr-trace-org'));render();document.getElementById('hrMonthEndTracePanel')?.scrollIntoView({block:'start'});return;}
+ if(e.target.closest('[data-hr-trace-refresh]'))render();
+});
+window.__hrMonthEndTrace={calculate,panel};
+})();
+</script>
 </body></html>
