@@ -3683,7 +3683,7 @@ window.saveRetirementContractConversion=function(id){
   window.__hrFitEducationCells?.();
   root.querySelector('#hrCardClose').onclick=close;
   root.querySelector('#hrCardEdit').onclick=()=>editCard(e.id);
-  root.querySelector('#hrCardPrint').onclick=()=>window.print();
+  root.querySelector('#hrCardPrint').onclick=()=>printCardPage();
   root.addEventListener('click',evt=>{if(evt.target===root)close()},{once:true});
   loadPhoto(e.id);
  }
@@ -3826,58 +3826,68 @@ window.saveRetirementContractConversion=function(id){
   row.innerHTML=item.columns.map(([key,label])=>`<label>${safe(label)}<input data-column="${safe(key)}" value="${safe(['admission','graduation','start_date','end_date'].includes(key)?cardDateDisplay(data[key]||''):(item.key==='school'&&key==='category'?(getEmp(currentId)?.education||''):(data[key]||'')))}" ${['admission','graduation','start_date','end_date'].includes(key)?'data-card-date="list"':''} ${item.key==='school'&&key==='category'?'readonly title="생산직 인원관리의 학력 항목에서 자동 반영"':''}></label>`).join('')+(item.key==='career'&&data.period?`<input type="hidden" data-column="period" value="${safe(data.period)}">`:'')+'<button type="button" class="btn tiny danger">삭제</button>';
   row.querySelector('button').onclick=()=>row.remove();target.append(row);setupCardDateEntry(target.closest('#hrRecordOverlay')||target);
  }
- // Measure with the same record-card styles used in print, even when
- // beforeprint fires while the browser still uses screen media.
- let printMeasureStyle=null;
- function fitCardPrint(){
-  const sheet=document.getElementById('hrRecordPrintArea');if(!sheet)return;
-  if(printMeasureStyle)printMeasureStyle.remove();
-  const rules=[];
-  for(const style of document.querySelectorAll('style')){
-   try{for(const media of style.sheet.cssRules){
-    if(!media.media||media.conditionText.trim()!=='print')continue;
-    for(const rule of media.cssRules){
-     if(!rule.selectorText||!rule.selectorText.includes('hrRecord'))continue;
-     rules.push(rule.cssText);
-    }
-   }}catch(_ignored){}
-  }
-  printMeasureStyle=document.createElement('style');
-  printMeasureStyle.textContent=rules.join('\n')+`
-   #hrRecordOverlay #hrRecordPrintArea .hr-record-right{overflow:visible!important}
-   #hrRecordOverlay #hrRecordPrintArea .hr-record-appointments table{width:100%!important;min-width:0!important;table-layout:fixed!important}
-   #hrRecordOverlay #hrRecordPrintArea .hr-record-appointments th,#hrRecordOverlay #hrRecordPrintArea .hr-record-appointments td{white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important}
-   #hrRecordOverlay #hrRecordPrintArea{display:flex!important;flex-direction:column!important;box-sizing:border-box!important;max-width:none!important;min-width:0!important;flex:none!important}
-   #hrRecordOverlay #hrRecordPrintArea .hr-record-top{flex:none!important}
-   #hrRecordOverlay #hrRecordPrintArea footer{margin-top:auto!important}
-  `;
-  document.head.append(printMeasureStyle);
-  const width=280*96/25.4, height=192*96/25.4;
-  const layout=scale=>{
-   sheet.style.setProperty('zoom',String(scale),'important');
-   sheet.style.setProperty('width',(width/scale)+'px','important');
-   sheet.style.setProperty('min-height','0','important');
-   window.__hrFitEducationCells?.();
-   return sheet.getBoundingClientRect().height;
-  };
-  // Always use the printable width. Grow sparse cards and only shrink dense
-  // cards as needed; the inverse width keeps the physical width constant.
-  let low=0.1,high=1.65;
-  if(layout(high)<=height)low=high;
-  else for(let i=0;i<20;i++){
-   const mid=(low+high)/2;
-   if(layout(mid)<=height)low=mid;else high=mid;
-  }
-  layout(low);
-  sheet.style.setProperty('min-height',(height/low)+'px','important');
+ // Dedicated A4 document: never use CSS zoom, transforms or the app viewport
+ // to determine the print size. The browser receives a physically sized page.
+ let activeCardPrint=null;
+ async function printCardPage(){
+  if(activeCardPrint)return;
+  const source=document.getElementById('hrRecordPrintArea');if(!source)return;
+  const button=document.getElementById('hrCardPrint');if(button)button.disabled=true;
+  const frame=document.createElement('iframe');
+  frame.setAttribute('title','인사기록카드 인쇄 전용');
+  frame.style.cssText='position:fixed;left:-1200px;top:0;width:297mm;height:210mm;border:0;pointer-events:none';
+  activeCardPrint=frame;document.body.append(frame);
+  const cleanup=()=>{if(activeCardPrint!==frame)return;activeCardPrint=null;frame.remove();if(button)button.disabled=false;};
+  try{
+   const doc=frame.contentDocument,win=frame.contentWindow;
+   doc.open();doc.write(`<!doctype html><html lang="ko"><head><meta charset="UTF-8"><title>인사기록카드</title><style>
+    @page{size:A4 landscape;margin:8mm}
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;background:white;color:#17243b;font-family:'Malgun Gothic','Apple SD Gothic Neo',Arial,sans-serif;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+    body{width:280mm}
+    #hrRecordPrintArea{--fs:14px;width:280mm;min-height:192mm;margin:0;padding:0;display:flex;flex-direction:column;font-size:var(--fs);line-height:1.2}
+    header{text-align:center;margin:0 0 .65em}header h1{font-size:1.9em;letter-spacing:.42em;margin:0 0 .1em} .hr-record-subtitle{font-size:.95em;color:#43536a}
+    .hr-record-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.65em;align-items:start}
+    .hr-record-left-column,.hr-record-right,.hr-record-left-details,.hr-record-photo-column{min-width:0}
+    .hr-record-primary{display:grid;grid-template-columns:5.8em minmax(0,1fr);gap:.45em;align-items:start}
+    .hr-record-photo{width:100%;height:7.6em;border:1px solid #abb5c3;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;background:#f7fafc}
+    .hr-record-photo img{width:100%;height:100%;object-fit:cover}
+    .hr-record-photo-caption{display:flex;flex-direction:column;gap:.12em;margin-top:.3em;overflow-wrap:anywhere}
+    .hr-record-photo-caption span{font-size:.8em;color:#536174}.hr-record-photo-caption strong{font-size:1em}
+    .hr-record-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #abb5c3;border-left:1px solid #abb5c3}
+    .hr-record-item{padding:.23em .32em;border-right:1px solid #abb5c3;border-bottom:1px solid #abb5c3;min-width:0;overflow-wrap:anywhere}
+    .hr-record-item span{display:block;font-size:.78em;color:#536174}.hr-record-item strong{display:block;font-size:.96em;line-height:1.18;margin-top:.08em}
+    .hr-record-emphasis>span{color:#b91c1c}
+    .hr-record-note{margin-top:.35em;border:1px solid #abb5c3;padding:.28em;overflow-wrap:anywhere;font-size:.87em}.hr-record-note b{display:block;font-size:.9em;color:#536174}
+    .hr-record-section{margin:.4em 0 0;min-width:0}.hr-record-right .hr-record-section{margin-top:0}
+    .hr-record-section h3{font-size:1em;line-height:1.12;border-left:3px solid #2563eb;padding-left:.35em;margin:0 0 .18em}
+    table{width:100%;min-width:0;border-collapse:collapse;table-layout:fixed;font-size:.83em;line-height:1.18}
+    th,td{border:1px solid #bcc6d2;padding:.23em .2em;vertical-align:middle;text-align:center;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+    th{background:#f2f5fa;color:#24314a;font-weight:700}
+    .hr-record-appointments td:last-child,.hr-record-disciplinary td:nth-child(7),.hr-record-disciplinary td:nth-child(8){text-align:left;white-space:pre-wrap}
+    .hr-record-disciplinary table{font-size:.79em}
+    .hr-record-no-data{display:none}.hr-record-disciplinary.hr-record-no-data{display:block}
+    .hr-record-empty{color:#64748b}
+    footer{margin-top:auto;padding-top:.45em;text-align:right;font-size:.8em;color:#536174}
+    @media print{html,body{width:280mm;margin:0!important;padding:0!important}#hrRecordPrintArea{width:280mm;break-inside:avoid}}
+   </style></head><body></body></html>`);doc.close();
+   const sheet=doc.importNode(source,true);sheet.removeAttribute('style');
+   // Remove the screen-only cell fitting, allowing the complete text to wrap.
+   sheet.querySelectorAll('.hr-education-fit').forEach(span=>span.replaceWith(doc.createTextNode(span.textContent)));
+   doc.body.append(sheet);
+   await Promise.all([doc.fonts?.ready, ...Array.from(sheet.querySelectorAll('img'),img=>img.decode?.().catch(()=>{}))]);
+   const maxHeight=192*96/25.4;
+   sheet.style.minHeight='0';
+   const measure=fs=>{sheet.style.setProperty('--fs',fs+'px');return sheet.getBoundingClientRect().height;};
+   let low=3,high=22;
+   if(measure(low)>maxHeight)throw Error('기록량이 너무 많아 한 페이지에 모두 인쇄할 수 없습니다.');
+   for(let i=0;i<22;i++){const mid=(low+high)/2;if(measure(mid)<=maxHeight-2)low=mid;else high=mid;}
+   measure(low);sheet.style.minHeight='192mm';
+   // Print at the measured physical dimensions; no second scaling pass.
+   win.addEventListener('afterprint',cleanup,{once:true});
+   win.focus();win.print();
+  }catch(err){cleanup();alert('인사기록카드 인쇄 실패: '+String(err?.message||err));}
  }
- window.addEventListener('beforeprint',fitCardPrint);
- window.addEventListener('afterprint',()=>{
-  const sheet=document.getElementById('hrRecordPrintArea');
-  if(sheet){for(const prop of ['zoom','width','min-height'])sheet.style.removeProperty(prop);}
-  if(printMeasureStyle){printMeasureStyle.remove();printMeasureStyle=null;}
-  window.__hrFitEducationCells?.();
- });
  window.__hrRecordCardOpen=function(id){if(typeof window.__hrCloudConnected==='function'&&!window.__hrCloudConnected()){alert('공동 DB 로그인 후 열 수 있습니다.');return;}
   const e=getEmp(id);if(!e){alert('직원을 찾을 수 없습니다.');return;}currentId=String(id);renderCard(e);
  };
