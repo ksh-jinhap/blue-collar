@@ -6883,4 +6883,75 @@ document.addEventListener('click',e=>{
 window.__hrMonthlyReconciliation={monthRow,renderPanel,orgBase,flowOf};
 })();
 </script>
+
+<style>
+.hr-ref-panel .hr-ref-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.hr-ref-panel .hr-ref-summary>div{border:1px solid #d9e4ef;border-radius:9px;padding:11px;background:#f7faff}
+.hr-ref-panel .hr-ref-summary strong{font-size:20px;color:#193453}
+.hr-ref-panel details{margin-top:12px}
+.hr-ref-panel table{font-size:12px}
+.hr-ref-panel .hr-ref-diff{color:#b42318;font-weight:700}
+.hr-ref-panel .hr-ref-ok{color:#187444;font-weight:700}
+@media(max-width:700px){.hr-ref-panel .hr-ref-summary{grid-template-columns:1fr}}
+</style>
+<script id="hrImageComparisonAugSep2026">
+/* User-supplied 2026-08/09 screenshot transcription. READ ONLY; never modifies db.snapshots. */
+(function(){
+ 'use strict';
+ const source=[{"month":"2026-08","corp":"진합","hq":"화스너생산실","dept":"생산1팀(단조)","head":75,"hires":2,"exits":1},{"month":"2026-08","corp":"진합","hq":"화스너생산실","dept":"생산1팀(전조)","head":41,"hires":0,"exits":0},{"month":"2026-08","corp":"진합","hq":"화스너생산실","dept":"생산2팀(열처리)","head":21,"hires":1,"exits":0},{"month":"2026-08","corp":"진합","hq":"화스너생산실","dept":"생산2팀(GEO)","head":22,"hires":0,"exits":0},{"month":"2026-08","corp":"진합","hq":"정밀부품생산실","dept":"정밀생산팀","head":96,"hires":1,"exits":1},{"month":"2026-08","corp":"진합","hq":"생산운영실","dept":"생산관리팀","head":3,"hires":0,"exits":0},{"month":"2026-08","corp":"진합","hq":"생산운영실","dept":"물류운영팀","head":31,"hires":0,"exits":0},{"month":"2026-08","corp":"진합","hq":"생산운영실","dept":"자재조달팀","head":10,"hires":3,"exits":3},{"month":"2026-08","corp":"진합","hq":"생산기술실","dept":"양산생산기술팀","head":22,"hires":0,"exits":0},{"month":"2026-08","corp":"진합","hq":"품질본부","dept":"품질보증팀","head":3,"hires":0,"exits":0},{"month":"2026-08","corp":"진합","hq":"품질본부","dept":"품질관리팀","head":27,"hires":0,"exits":0},{"month":"2026-08","corp":"진합","hq":"연구개발본부","dept":"연구개발팀","head":4,"hires":0,"exits":0},{"month":"2026-08","corp":"진합","hq":"제조 / 개발총괄","dept":"구매팀","head":3,"hires":0,"exits":0},{"month":"2026-08","corp":"진합","hq":"상생안전본부","dept":"안전환경팀","head":2,"hires":0,"exits":0},{"month":"2026-08","corp":"진합","hq":"상생안전본부","dept":"상생안전본부 부","head":6,"hires":0,"exits":0},{"month":"2026-08","corp":"진합","hq":"노동조합","dept":"노동조합","head":1,"hires":0,"exits":0},{"month":"2026-08","corp":"지노스","hq":"표면처리사업부","dept":"생산/기술팀","head":2,"hires":0,"exits":0},{"month":"2026-08","corp":"지노스","hq":"표면처리사업부","dept":"(표면)연구개발팀","head":2,"hires":0,"exits":0},{"month":"2026-08","corp":"제이앤드에프","hq":"대화공장","dept":"대화 생산팀","head":95,"hires":2,"exits":1},{"month":"2026-08","corp":"제이앤드에프","hq":"대화공장","dept":"대화 관리팀","head":1,"hires":0,"exits":0},{"month":"2026-08","corp":"제이앤드에프","hq":"옥천공장","dept":"개발품질팀","head":6,"hires":0,"exits":0},{"month":"2026-08","corp":"제이앤드에프","hq":"옥천공장","dept":"관리팀","head":1,"hires":0,"exits":0},{"month":"2026-08","corp":"제이앤드에프","hq":"옥천공장","dept":"생산팀","head":89,"hires":1,"exits":0},{"month":"2026-08","corp":"진우정공","hq":"U볼트사업부문","dept":"(U볼트)생산팀","head":16,"hires":0,"exits":0},{"month":"2026-09","corp":"진합","hq":"화스너생산실","dept":"생산1팀(단조)","head":74,"hires":0,"exits":1},{"month":"2026-09","corp":"진합","hq":"화스너생산실","dept":"생산1팀(전조)","head":41,"hires":0,"exits":0},{"month":"2026-09","corp":"진합","hq":"화스너생산실","dept":"생산2팀(열처리)","head":21,"hires":0,"exits":0},{"month":"2026-09","corp":"진합","hq":"화스너생산실","dept":"생산2팀(GEO)","head":22,"hires":0,"exits":0},{"month":"2026-09","corp":"진합","hq":"정밀부품생산실","dept":"정밀생산팀","head":95,"hires":0,"exits":0},{"month":"2026-09","corp":"진합","hq":"생산운영실","dept":"생산관리팀","head":3,"hires":0,"exits":0},{"month":"2026-09","corp":"진합","hq":"생산운영실","dept":"물류운영팀","head":31,"hires":0,"exits":0},{"month":"2026-09","corp":"진합","hq":"생산운영실","dept":"자재조달팀","head":10,"hires":1,"exits":0},{"month":"2026-09","corp":"진합","hq":"생산기술실","dept":"양산생산기술팀","head":22,"hires":0,"exits":0},{"month":"2026-09","corp":"진합","hq":"품질본부","dept":"품질보증팀","head":3,"hires":0,"exits":0},{"month":"2026-09","corp":"진합","hq":"품질본부","dept":"품질관리팀","head":28,"hires":1,"exits":0},{"month":"2026-09","corp":"진합","hq":"연구개발본부","dept":"연구개발팀","head":4,"hires":0,"exits":0},{"month":"2026-09","corp":"진합","hq":"제조 / 개발총괄","dept":"구매팀","head":4,"hires":1,"exits":0},{"month":"2026-09","corp":"진합","hq":"상생안전본부","dept":"안전환경팀","head":2,"hires":0,"exits":0},{"month":"2026-09","corp":"진합","hq":"상생안전본부","dept":"상생안전본부 부","head":6,"hires":0,"exits":0},{"month":"2026-09","corp":"진합","hq":"노동조합","dept":"노동조합","head":1,"hires":0,"exits":0},{"month":"2026-09","corp":"지노스","hq":"표면처리사업부","dept":"생산/기술팀","head":2,"hires":0,"exits":0},{"month":"2026-09","corp":"지노스","hq":"표면처리사업부","dept":"(표면)연구개발팀","head":2,"hires":0,"exits":0},{"month":"2026-09","corp":"제이앤드에프","hq":"대화공장","dept":"대화 생산팀","head":91,"hires":1,"exits":5},{"month":"2026-09","corp":"제이앤드에프","hq":"대화공장","dept":"대화 관리팀","head":1,"hires":0,"exits":0},{"month":"2026-09","corp":"제이앤드에프","hq":"옥천공장","dept":"개발품질팀","head":6,"hires":0,"exits":0},{"month":"2026-09","corp":"제이앤드에프","hq":"옥천공장","dept":"관리팀","head":1,"hires":0,"exits":0},{"month":"2026-09","corp":"제이앤드에프","hq":"옥천공장","dept":"생산팀","head":89,"hires":0,"exits":0},{"month":"2026-09","corp":"진우정공","hq":"U볼트사업부문","dept":"(U볼트)생산팀","head":16,"hires":0,"exits":0}];
+ const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const mlist=['2026-08','2026-09'];
+ const num=v=>Number.isFinite(Number(v))?Number(v):0;
+ const rowsFor=m=>source.filter(r=>r.month===m);
+ const numericCols=['head','hires','exits'];
+ const valueOf=(s,k,col)=>col==='head'?s?.units?.[k]:s?.flow_units?.[k]?.[col==='hires'?'hires':'exits'];
+ const norm=v=>String(v??'').trim().replace(/\s+/g,' ');
+ const keyOf=r=>[r.corp,r.hq,r.dept].map(norm).join('␟');
+ const hqNorm=s=>norm(s).replace(/^제조본부\s*[/／]\s*(화스너생산실|생산운영실|정밀부품생산실|생산기술실)$/,'$1');
+ function storedKeys(s){
+   const raw=new Map();
+   for(const k of Object.keys(s?.units||{})){
+     const arr=k.split('␟');if(arr.length!==3)continue;
+     const joined=[norm(arr[0]),hqNorm(arr[1]),norm(arr[2])].join('␟');
+     if(!raw.has(joined))raw.set(joined,[]);raw.get(joined).push(k);
+   }
+   return raw;
+ }
+ function panel(){
+  let issues=0;
+  const content=mlist.map(month=>{
+   const [y,m]=month.split('-').map(Number),rows=rowsFor(month);
+   const ss=(db.snapshots||[]).filter(s=>Number(s.year)===y&&Number(s.month)===m);
+   const snap=ss.length===1?ss[0]:null;
+   const keys=storedKeys(snap);
+   const total=k=>rows.reduce((a,r)=>a+num(r[k]),0);
+   const expected=total('head'),hires=total('hires'),exits=total('exits');
+   const storedTotal=snap?Object.values(snap.units||{}).reduce((a,b)=>a+num(b),0):null;
+   const diff=storedTotal===null?null:expected-storedTotal;
+   const detail=rows.map(r=>{
+    const srcKey=keyOf(r),matches=keys.get(srcKey)||[];
+    // Ambiguous organizational keys are flagged instead of merged.
+    const actual=matches.length===1?matches[0]:null;
+    const count=actual===null?null:valueOf(snap,actual,'head');
+    const stH=actual===null?null:valueOf(snap,actual,'hires');
+    const stE=actual===null?null:valueOf(snap,actual,'exits');
+    const mismatch=!snap||matches.length!==1||count===undefined||num(count)!==r.head||((stH!==undefined&&stH!==null)&&num(stH)!==r.hires)||((stE!==undefined&&stE!==null)&&num(stE)!==r.exits);
+    if(mismatch)issues++;
+    const result= !snap?'저장 월 없음':matches.length===0?'조직 연결 없음':matches.length>1?'중복 조직 확인':count===undefined?'저장 인원 없음':mismatch?'불일치':'인원 일치';
+    return `<tr><td>${safe(r.corp)}</td><td>${safe(r.hq)}</td><td>${safe(r.dept)}</td><td class="right">${r.head}</td><td class="right">${count==null?'—':num(count)}</td><td class="right">${r.hires} / ${r.exits}</td><td class="right">${stH==null&&stE==null?'미등록':`${stH==null?'?':num(stH)} / ${stE==null?'?':num(stE)}`}</td><td class="${mismatch?'hr-ref-diff':'hr-ref-ok'}">${result}</td></tr>`;
+   }).join('');
+   return `<div><strong>${month} 이미지 기준 ${expected}명</strong> · 입사 ${hires}명 · 퇴사 ${exits}명<br><span>현재 저장된 월말 합계: <b>${storedTotal===null?'확인 불가':storedTotal+'명'}</b> · 이미지와의 차이: <b class="${diff!==0?'hr-ref-diff':'hr-ref-ok'}">${diff===null?'확인 불가':(diff>0?'+':'')+diff+'명'}</b></span></div><details><summary><b>${month} 조직별 입력값과 저장값 비교 (${rows.length}개 조직)</b></summary><div class="tablewrap"><table><thead><tr><th>법인</th><th>본부</th><th>부서</th><th class="right">이미지 월말</th><th class="right">DB 월말</th><th class="right">이미지 입사/퇴사</th><th class="right">DB 입사/퇴사</th><th>검사</th></tr></thead><tbody>${detail}</tbody></table></div></details>`;
+  });
+  return `<section class="panel hr-ref-panel" id="hrAugSepSourceReference"><h2>2026년 8~9월 제공자료 대조 · 조회 전용</h2><p class="hr-recon-hint">사용자가 제공한 월말 등록 이미지의 <b>48개 조직 행</b>을 기준으로 현재 저장된 월말 자료와 비교합니다. 이미지의 입력값은 참고자료이며 <b>월말 확정 데이터와 직원 정보는 자동 수정하거나 덮어쓰지 않습니다.</b> 조직명 표기가 다른 행은 연결되지 않을 수 있습니다.</p><div class="hr-ref-summary">${content.map(x=>x.split('</div><details>')[0]+'</div>').join('')}</div>${content.map(x=>'<details>'+x.split('<details>')[1]).join('')}<p class="hr-recon-hint">표에서 입사·퇴사 저장값이 미등록으로 나타나는 경우, 해당 월말 기록에 입퇴사 세부 숫자가 없는 것입니다. 명칭이 다르거나 여러 조직이 합쳐진 기록은 단순 자동 차감하지 마세요.</p></section>`;
+ }
+ const prior=window.render;
+ window.render=function(){const output=prior.apply(this,arguments);if(view==='quality'){
+   const c=document.getElementById('content');
+   if(c&&!c.querySelector('#hrAugSepSourceReference')){
+      const anchor=c.querySelector('#hrMonthlyReconPanel');
+      if(anchor)anchor.insertAdjacentHTML('afterend',panel());else c.insertAdjacentHTML('afterbegin',panel());
+   }
+  }return output;};
+})();
+</script>
 </body></html>
