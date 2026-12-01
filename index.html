@@ -6443,7 +6443,11 @@ executiveView=function(){
   function makeRoster(kind){
    const hire=kind==='hire',records=employees.filter(e=>{const d=hire?date(e):departed(e);return validDate(d)&&d.slice(0,7)===monthKey;});
    const cols=hire?['이름','법인','부서','입사일']:['이름','부서','입사일','퇴사일','근속기간'];
-   const values=e=>hire?[e.name,e.corporation,e.department,date(e)]:[e.name,e.department,date(e),departed(e),typeof durationOf==='function'?durationOf(e):'확인 필요'];
+   const normalizedDate=v=>{const t=String(v||'').trim();if(/^\d{8}$/.test(t))return t.slice(0,4)+'-'+t.slice(4,6)+'-'+t.slice(6,8);return t.replace(/^(\d{4})[.\/]([0-9]{1,2})[.\/]([0-9]{1,2})[.]?$/,(_,y,m,d)=>y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0'));};
+   const tenure=e=>{const latest=employees.find(x=>String(x.id)===String(e.id)||!!(x.employee_no&&e.employee_no&&String(x.employee_no)===String(e.employee_no)))||e;
+    const start=normalizedDate(latest.hire_date||e.hire_date),end=normalizedDate(departed(latest)||departed(e));
+    return (typeof durationOf==='function'?durationOf({...e,...latest,hire_date:start,exit_date:end}):'')||window.hrFormatTenureDays?.(start,end)||'확인 필요';};
+   const values=e=>hire?[e.name,e.corporation,e.department,date(e)]:[e.name,e.department,date(e),departed(e),tenure(e)];
    const section=document.createElement('section');section.className='panel';
    section.innerHTML='<h2>당월 '+(hire?'입사자':'퇴사자')+' <span class="muted">'+records.length+'명 · '+monthKey+'</span></h2>'+
     '<p class="hint">직원별 등록일자 기준 참고 명단 · 과거 삭제된 직원은 포함되지 않습니다.</p>'+
@@ -6721,6 +6725,79 @@ executiveView=function(){
  };
  document.addEventListener('click',ev=>{const button=ev.target.closest('[data-hr-late-exit-fix]');if(!button)return;const e=(db.employees||[]).find(x=>same(x.id,button.dataset.hrLateExitFix));if(e)correct(e);});
  window.__hrLateExitCorrection={candidate:findCandidate,pending,correct};
+})();
+</script>
+
+<style id="hrExitSnapshotInspectStyle20261201">
+.hr-exit-inspect-btn{margin-left:5px}
+.hr-exit-inspect-help{border:1px solid #d5e2f1;border-radius:9px;padding:12px;margin:10px 0;background:#f8fbff;line-height:1.65}
+</style>
+<script id="hrExitSnapshotInspect20261201">
+/* Read-only snapshot inspection for exits already entered before the late-correction feature.
+   Never infer exclusion from aggregate-only totals and never decrement automatically. */
+(function(){
+ 'use strict';
+ const equal=(a,b)=>String(a??'').trim()===String(b??'').trim();
+ const text=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const findEmployee=id=>(db.employees||[]).find(e=>equal(e.id,id));
+ const monthOf=e=>String(e?.exit_date||'').slice(0,7);
+ const monthKey=s=>String(s.year)+'-'+String(s.month).padStart(2,'0');
+ const matched=(r,e)=>!!((r?.employee_no&&e.employee_no&&equal(r.employee_no,e.employee_no))||(r?.id!=null&&e.id!=null&&equal(r.id,e.id)));
+ function inspect(e){
+  const month=monthOf(e),snapshots=(db.snapshots||[]).filter(s=>monthKey(s)===month);
+  if(!/^\d{4}-\d{2}$/.test(month))return {status:'퇴사일 확인 필요',message:'직원의 퇴사일이 정확히 등록됐는지 확인해 주세요.',month};
+  if(snapshots.length!==1)return {status:snapshots.length?'중복 확정 기록 확인 필요':'월말 확정 기록 없음',message:'해당 월의 확정 기록이 유일하게 존재하지 않아 재직인원 반영을 판별할 수 없습니다.',month};
+  const snap=snapshots[0],corrections=Array.isArray(snap.late_exit_headcount_corrections)?snap.late_exit_headcount_corrections:[];
+  const correction=corrections.find(r=>equal(r.employee_id,e.id)||!!(r.employee_no&&e.employee_no&&equal(r.employee_no,e.employee_no)));
+  const details=Array.isArray(snap.employee_details)?snap.employee_details:null;
+  const found=details?.some(r=>matched(r,e))||false;
+  const total=Number(snap.total);
+  if(correction)return {status:'소급 정정 기록 확인',message:'해당 직원의 월말 인원 -1명 정정 기록이 있습니다. 추가로 차감하면 안 됩니다.',month,total,correction};
+  if(details)return {status:found?'확정 명단에 포함됨':'확정 명단에서 제외됨',message:found?'해당 직원이 월말 개인별 확정 명단에 남아 있습니다. 정정 대상 여부를 확인해 주세요.':'직원이 월말 개인별 확정 명단에 존재하지 않습니다. 추가 차감하면 안 됩니다.',month,total,found};
+  return {status:'총인원만으로 판정 불가',message:'월말 기록에는 개인별 명단과 이 직원의 정정 이력이 없습니다. 이미 제외된 숫자인지 현재 자료만으로 확정할 수 없습니다. 11월 확정 자료와 대조한 뒤에만 수동 정정해 주세요.',month,total,countOnly:true};
+ }
+ function show(e){
+  const result=inspect(e);
+  const html=`<div class="hr-exit-inspect-help"><b>${text(e.name)} (${text(e.employee_no||'')})</b> · 퇴사일 ${text(e.exit_date||'미기록')}<br>확정 기준월: ${text(result.month)}<br><b>확인 결과: ${text(result.status)}</b><br>${text(result.message)}${Number.isFinite(result.total)?'<br>현재 저장된 월말 총인원: <b>'+text(result.total)+'명</b>':''}${result.correction?'<br>정정 이력: '+text(result.correction.recorded_at||'기록됨')+' / 정정 전 '+text(result.correction.previous_total)+'명 → '+text(result.correction.new_total)+'명':''}</div>`;
+  const canFix=result.status==='확정 명단에 포함됨'||result.countOnly;
+  modal('퇴사자 월말 인원 반영 확인',html+`<p class="hint">확인 결과는 현재 불러온 공동 DB 자료를 기준으로 하며, 총인원만 있는 기록은 직원별 포함 여부를 증명하지 못합니다.</p><div class="modalactions"><button type="button" class="btn" id="hrExitInspectClose">닫기</button>${canFix?`<button type="button" class="btn primary" data-hr-inspect-correct="${text(e.id)}">월말 인원 정정 확인</button>`:''}</div>`);
+ }
+ function addButtons(){
+  if(view!=='exits')return;
+  const root=document.getElementById('content');if(!root)return;
+  // Legacy exits roster has an employee-edit action; monthly roster is read-only and
+  // requires a separate check column. Both share the same read-only inspection.
+  for(const edit of root.querySelectorAll('[data-employee-edit]')){
+   const e=findEmployee(edit.dataset.employeeEdit);
+   if(!e||!/^\d{4}-\d{2}-\d{2}$/.test(String(e.exit_date||''))||edit.parentElement.querySelector('.hr-exit-inspect-btn'))continue;
+   const b=document.createElement('button');b.type='button';b.className='btn tiny hr-exit-inspect-btn';b.textContent='월말 반영 확인';b.dataset.hrExitInspect=String(e.id);edit.insertAdjacentElement('afterend',b);
+  }
+  for(const table of root.querySelectorAll('table')){
+   const headers=[...table.querySelectorAll('thead th')].map(th=>th.textContent.trim());
+   if(!headers.includes('퇴사일')||!headers.includes('사번')||headers.includes('월말 확인'))continue;
+   const rows=[...table.querySelectorAll('tbody tr')];
+   const validRows=rows.map(row=>({row,e:(db.employees||[]).find(e=>equal(e.employee_no,row.cells[0]?.textContent.trim()))}));
+   if(!validRows.some(({e})=>e&&/^\d{4}-\d{2}-\d{2}$/.test(String(e.exit_date||''))))continue;
+   const th=document.createElement('th');th.textContent='월말 확인';table.querySelector('thead tr')?.appendChild(th);
+   for(const {row,e} of validRows){
+    const td=document.createElement('td');
+    if(e&&/^\d{4}-\d{2}-\d{2}$/.test(String(e.exit_date||''))){
+     const b=document.createElement('button');b.type='button';b.className='btn tiny hr-exit-inspect-btn';b.dataset.hrExitInspect=String(e.id);b.textContent='월말 반영 확인';td.appendChild(b);
+    }
+    row.appendChild(td);
+   }
+  }
+ }
+ const previousRender=window.render;
+ window.render=function(){const result=previousRender.apply(this,arguments);addButtons();return result;};
+ document.addEventListener('click',event=>{
+  const b=event.target.closest('[data-hr-exit-inspect],[data-hr-inspect-correct],#hrExitInspectClose');if(!b)return;
+  if(b.id==='hrExitInspectClose'){closeModal();return;}
+  const id=b.dataset.hrExitInspect||b.dataset.hrInspectCorrect,e=findEmployee(id);if(!e)return;
+  if(b.dataset.hrInspectCorrect){closeModal();if(window.__hrLateExitCorrection?.correct(e)){render();}return;}
+  show(e);
+ });
+ window.__hrExitSnapshotInspect={inspect};
 })();
 </script>
 </body></html>
