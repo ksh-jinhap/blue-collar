@@ -3679,7 +3679,7 @@ window.saveRetirementContractConversion=function(id){
     <div class="hr-record-right">${appointmentTable}</div>
    </div>
    <footer>출력일: ${new Date().toLocaleDateString('ko-KR')}</footer></div>`;
-  root.innerHTML=`<div class="hr-record-window"><div class="hr-record-actions no-print"><b>${show(e.name)} · 인사기록카드</b><div><button class="btn" type="button" id="hrCardEdit">기록카드 추가항목 수정</button><button class="btn primary" type="button" id="hrCardPrint">가로 인쇄 / PDF</button><button class="btn" type="button" id="hrCardClose">닫기</button></div></div>${content}</div>`;
+  root.innerHTML=`<div class="hr-record-window"><div class="hr-record-actions no-print"><b>${show(e.name)} · 인사기록카드</b><div><button class="btn" type="button" id="hrCardEdit">기록카드 추가항목 수정</button><button class="btn primary" type="button" id="hrCardPrint">A4 실제 크기 인쇄 / PDF</button><button class="btn" type="button" id="hrCardClose">닫기</button></div></div>${content}</div>`;
   window.__hrFitEducationCells?.();
   root.querySelector('#hrCardClose').onclick=close;
   root.querySelector('#hrCardEdit').onclick=()=>editCard(e.id);
@@ -3826,10 +3826,54 @@ window.saveRetirementContractConversion=function(id){
   row.innerHTML=item.columns.map(([key,label])=>`<label>${safe(label)}<input data-column="${safe(key)}" value="${safe(['admission','graduation','start_date','end_date'].includes(key)?cardDateDisplay(data[key]||''):(item.key==='school'&&key==='category'?(getEmp(currentId)?.education||''):(data[key]||'')))}" ${['admission','graduation','start_date','end_date'].includes(key)?'data-card-date="list"':''} ${item.key==='school'&&key==='category'?'readonly title="생산직 인원관리의 학력 항목에서 자동 반영"':''}></label>`).join('')+(item.key==='career'&&data.period?`<input type="hidden" data-column="period" value="${safe(data.period)}">`:'')+'<button type="button" class="btn tiny danger">삭제</button>';
   row.querySelector('button').onclick=()=>row.remove();target.append(row);setupCardDateEntry(target.closest('#hrRecordOverlay')||target);
  }
+ // Render the measured card locally to a fixed-size A4 PDF. No network export.
+ // PrintScaling None asks PDF viewers not to shrink the already-sized page.
+ async function makeFixedCardPdf(win,sheet){
+  const doc=win.document;
+  const width=297*96/25.4,height=210*96/25.4;
+  const clone=sheet.cloneNode(true);
+  for(const img of clone.querySelectorAll('img')){
+   const src=img.getAttribute('src')||'';
+   if(!src||src.startsWith('data:'))continue;
+   if(!src.startsWith('blob:'))throw Error('사진이 로컬 인쇄용으로 준비되지 않았습니다.');
+   const response=await fetch(src);if(!response.ok)throw Error('사진을 준비할 수 없습니다.');
+   const blob=await response.blob();
+   img.src=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);});
+  }
+  const wrapper=doc.createElement('div');
+  wrapper.setAttribute('xmlns','http://www.w3.org/1999/xhtml');
+  wrapper.style.cssText='box-sizing:border-box;width:297mm;height:210mm;padding:3mm;margin:0;background:#fff;color:#17243b;font-family:Malgun Gothic,Apple SD Gothic Neo,Arial,sans-serif;';
+  const style=doc.createElement('style');style.textContent=Array.from(doc.querySelectorAll('style')).map(s=>s.textContent).join('\n');
+  wrapper.append(style,clone);
+  const markup=new XMLSerializer().serializeToString(wrapper);
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'"><foreignObject x="0" y="0" width="'+width+'" height="'+height+'">'+markup+'</foreignObject></svg>';
+  const image=new win.Image();
+  image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  await image.decode();
+  const canvas=doc.createElement('canvas');canvas.width=Math.round(297/25.4*300);canvas.height=Math.round(210/25.4*300);
+  const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  const jpeg=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('인쇄 이미지를 만들 수 없습니다.')),'image/jpeg',.98));
+  const bytes=new Uint8Array(await jpeg.arrayBuffer());
+  const encoder=new TextEncoder(),chunks=[],offsets=[0];let pos=0;
+  const add=x=>{const b=typeof x==='string'?encoder.encode(x):x;chunks.push(b);pos+=b.length;};
+  const obj=(n,parts)=>{offsets[n]=pos;add(n+' 0 obj\n');for(const part of parts)add(part);add('\nendobj\n');};
+  const pw=(297*72/25.4).toFixed(6),ph=(210*72/25.4).toFixed(6);
+  add('%PDF-1.4\n%');add(new Uint8Array([226,227,207,211,10]));
+  obj(1,['<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>']);
+  obj(2,['<< /Type /Pages /Kids [3 0 R] /Count 1 >>']);
+  obj(3,['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+pw+' '+ph+'] /CropBox [0 0 '+pw+' '+ph+'] /Resources << /XObject << /Card 4 0 R >> >> /Contents 5 0 R >>']);
+  obj(4,['<< /Type /XObject /Subtype /Image /Width '+canvas.width+' /Height '+canvas.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n',bytes,'\nendstream']);
+  const content='q\n'+pw+' 0 0 '+ph+' 0 0 cm\n/Card Do\nQ\n';
+  obj(5,['<< /Length '+encoder.encode(content).length+' >>\nstream\n',content,'endstream']);
+  const start=pos;add('xref\n0 6\n0000000000 65535 f \n');for(let i=1;i<=5;i++)add(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
+  add('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');
+  return new Blob(chunks,{type:'application/pdf'});
+ }
+
  // Print a top-level document, not a nested frame. Physical A4 dimensions.
  let activeCardPrint=null;
  async function printCardPage(){
-  if(activeCardPrint&&!activeCardPrint.closed){activeCardPrint.focus();return;}
+  if(activeCardPrint&&!activeCardPrint.closed){activeCardPrint.close();activeCardPrint=null;}
   const source=document.getElementById('hrRecordPrintArea');if(!source)return;
   const win=window.open('','_blank');
   if(!win){alert('인쇄 창 팝업을 허용한 후 다시 시도하세요.');return;}
@@ -3903,8 +3947,17 @@ window.saveRetirementContractConversion=function(id){
     sheet.style.setProperty(prop,Math.max(0,lo-.15)+'px');
    }
    fitCells();
-   const controls=doc.createElement('div');controls.className='print-controls';controls.textContent='A4 가로 · 배율 100% · 여백 없음  ';const button=doc.createElement('button');button.textContent='인쇄';button.onclick=()=>win.print();controls.append(button);doc.body.append(controls);
-   win.focus();win.print();
+   const controls=doc.createElement('div');controls.className='print-controls';controls.textContent='A4 고정 PDF 준비 중…';doc.body.append(controls);
+   // The original HTML print dialog can reuse a browser/driver scale such as 70%.
+   // Do not invoke it automatically; use the fixed-page PDF viewer instead.
+   const pdf=await makeFixedCardPdf(win,sheet);
+   const pdfUrl=win.URL.createObjectURL(pdf);
+   controls.replaceChildren();
+   const openPdf=doc.createElement('a');openPdf.href=pdfUrl;openPdf.textContent='A4 PDF 열기 / 인쇄';openPdf.target='_self';openPdf.style.cssText='display:inline-block;padding:8px 15px;background:#2563eb;color:white;text-decoration:none;border-radius:5px';
+   const downloadPdf=doc.createElement('a');downloadPdf.href=pdfUrl;downloadPdf.download='HR-record-A4.pdf';downloadPdf.textContent='PDF 저장';downloadPdf.style.cssText='margin-left:12px;color:#1d4ed8';
+   controls.append('A4 가로 · 실제 크기(100%)  ',openPdf,downloadPdf);
+   // The popup was opened synchronously by the original print click. Reuse it.
+   win.focus();win.location.replace(pdfUrl);
   }catch(err){if(!win.closed)win.close();activeCardPrint=null;alert('인사기록카드 인쇄 실패: '+String(err?.message||err));}
  }
  window.__hrRecordCardOpen=function(id){if(typeof window.__hrCloudConnected==='function'&&!window.__hrCloudConnected()){alert('공동 DB 로그인 후 열 수 있습니다.');return;}
