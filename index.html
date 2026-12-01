@@ -4613,6 +4613,20 @@ function pastMonth(s){if(!validMonth(s))return false;const d=new Intl.DateTimeFo
 function snapshotKey(y,m){return Number(y)+'-'+Number(m);}
 function getSnapshot(m){const [y,mm]=m.split('-');return (db.snapshots||[]).find(s=>snapshotKey(s.year,s.month)===snapshotKey(y,mm));}
 let preview=null;
+let importMode='new';
+const selectedReplacementMonths=new Set();
+const replacementOriginals=new Map();
+const replacementEligible=s=>Boolean(s&&s.source==='간편 월별인원 XLSX'&&s.aggregate_only===true&&!Array.isArray(s.employee_details));
+const metrics=org=>{const list=[...org.values()];return {organizations:list.length,headcount:list.reduce((n,r)=>n+r.headcount,0),hires:list.reduce((n,r)=>n+r.hires,0),exits:list.reduce((n,r)=>n+r.exits,0)};};
+const snapshotMetrics=s=>({organizations:Object.keys(s?.units||{}).length,headcount:Number(s?.total||0),hires:Object.values(s?.flow_units||{}).reduce((n,r)=>n+Number(r.hires||0),0),exits:Object.values(s?.flow_units||{}).reduce((n,r)=>n+Number(r.exits||0),0)});
+const signed=n=>n>0?'+'+n:String(n);
+function replacementOrgDiff(month,org){
+ const existing=getSnapshot(month),old=existing?.units||{},oldFlow=existing?.flow_units||{};
+ const all=[...new Set([...Object.keys(old),...org.keys()])].sort((a,b)=>a.localeCompare(b,'ko'));
+ return all.map(key=>{const next=org.get(key),prev=Object.prototype.hasOwnProperty.call(old,key)?Number(old[key]):null,oldH=Object.prototype.hasOwnProperty.call(oldFlow,key)?Number(oldFlow[key].hires||0):null,oldE=Object.prototype.hasOwnProperty.call(oldFlow,key)?Number(oldFlow[key].exits||0):null;
+ return {key,prev,next:next?next.headcount:null,oldH,oldE,newH:next?next.hires:null,newE:next?next.exits:null};});
+}
+
 function stage(rows){
  const months=new Map(),errors=[],skipped=[];
  for(const r of rows){
@@ -4635,7 +4649,13 @@ function stage(rows){
   org.set(key,{corporation:corp,headquarters:hq,department:dept,headcount:nums[0],hires:nums[1],exits:nums[2]});
  }
  if(!months.size)errors.push('등록 가능한 실제 데이터가 없습니다.');
- for(const m of months.keys())if(getSnapshot(m))errors.push(`${m}: 기존 월말 기록이 있습니다. 기존 기록 보호를 위해 등록이 차단됩니다.`);
+ for(const m of months.keys()){
+  const prior=getSnapshot(m);
+  if(importMode==='new'&&prior)errors.push(`${m}: 기존 월말 기록이 있습니다. 신규 등록에서는 덮어쓸 수 없습니다.`);
+  if(importMode==='replace'&&!prior)errors.push(`${m}: 기존 기록이 없어 교체할 수 없습니다. 신규 등록을 이용하세요.`);
+  if(importMode==='replace'&&prior&&!replacementEligible(prior))errors.push(`${m}: 직원별 명단이 있거나 간편등록 방식이 아닌 월말 기록은 안전을 위해 교체할 수 없습니다.`);
+ }
+
  const sorted=[...months].sort(([a],[b])=>a.localeCompare(b));
  for(let i=1;i<sorted.length;i++){
   const [prevM,prev]=sorted[i-1], [m,cur]=sorted[i];
@@ -4652,54 +4672,104 @@ function stage(rows){
 }
 const previewWarnings=new Map();
 function markup(){return `<section class="panel"><h2>과거 월별 인원 간편 일괄등록</h2>
- <div class="notice"><b>입력:</b> 월별 법인·본부·부서별 월말인원·입사인원·퇴사인원만 등록합니다. 사번 또는 직원별 명부는 필요하지 않습니다. 본부는 <b>제조본부 / 화스너생산실</b>로 입력해도 <b>화스너생산실</b>로 자동 연결됩니다. 부서는 사업계획과 동일하게 <b>생산1팀(단조)</b>, <b>생산1팀(전조)</b>를 각각 입력하세요.<br><b>반영:</b> 대시보드, 인력 증감 분석(표·그래프), 과거 월별 경영진 보고서 및 정원 대비 분석.</div>
- <p class="hint">현재 월보다 이전의 완료된 월은 연도와 관계없이 등록할 수 있습니다. 기존 월말 기록은 변경하지 않습니다. 현재 직원 명부, 입퇴사자 명단, 인사기록카드, 계획 정원은 변경되지 않습니다. 입사·퇴사 수는 직원별 명부로 변환되지 않습니다.</p>
+ <div class="notice"><b>입력:</b> 월별 법인·본부·부서별 월말인원·입사인원·퇴사인원만 등록합니다. 사번 또는 직원별 명부는 필요하지 않습니다. 본부의 <b>제조본부 / 화스너생산실</b>은 <b>화스너생산실</b>로 연결됩니다.<br><b>반영:</b> 대시보드, 인력 증감 분석, 과거 월별 경영진 보고서.</div>
+ <div class="toolbar" style="align-items:center;gap:16px;flex-wrap:wrap"><b>등록 방식</b><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="simpleMode" value="new" ${importMode==='new'?'checked':''} style="width:auto"> 신규 월 등록</label><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="simpleMode" value="replace" ${importMode==='replace'?'checked':''} style="width:auto"> <b>선택월 기존 자료 교체등록</b></label></div>
+ <p class="hint" id="simpleModeInfo">${importMode==='new'?'등록되지 않은 완료 월만 신규 추가합니다. 기존 자료는 변경하지 않습니다.':'엑셀에 있는 완료 월 중 체크한 월만 교체합니다. 다른 월은 보존하며, 기존 기록이 직원별 명부 방식이면 교체하지 않습니다.'}</p>
  <div class="toolbar"><label class="btn primary" style="cursor:pointer">간편 엑셀 파일 선택 <input type="file" id="simpleExcelFile" accept=".xlsx" hidden></label><span id="simpleFileName" class="muted">파일을 선택해 주세요.</span></div>
  <div id="simplePreview" class="hint">파일을 선택하면 검증 결과와 월별 합계를 표시합니다.</div>
- <label style="display:flex;gap:9px;margin:18px 0;align-items:start"><input type="checkbox" id="simpleComplete" style="width:auto;margin-top:3px"><span>각 월별 <b>모든 대상 조직의 인원과 입퇴사 숫자가 빠짐없이 포함</b>되었고, 인원 집계 기준이 동일함을 확인했습니다.</span></label>
- <button class="btn primary" id="simpleApply" disabled>검증된 월별 인원 기록 저장</button>
- <div class="hint" style="margin-top:12px">기존 직원별 월말 기록은 우선 유지하며 같은 달을 중복 등록할 수 없습니다. 저장 후 공동 DB 저장 완료 표시를 확인하세요.</div></section>`;}
+ <label style="display:flex;gap:9px;margin:18px 0;align-items:start"><input type="checkbox" id="simpleComplete" style="width:auto;margin-top:3px"><span>선택한 각 월의 <b>전체 대상 조직과 월말 인원·입사·퇴사 수치가 빠짐없이 정확함</b>을 확인했습니다.</span></label>
+ <button class="btn primary" id="simpleApply" disabled>${importMode==='replace'?'선택한 월만 교체 저장':'검증된 월별 인원 기록 저장'}</button>
+ <div class="hint" style="margin-top:12px">교체 전 기존 월 기록을 공동 DB의 별도 백업 이력에 보관합니다. 실제 직원·계획 정원·다른 월 기록은 변경하지 않습니다. 저장 후 상단 공동 DB 상태를 확인하세요.</div></section>`;}
 function status(p){
- const rows=[...p.months].sort(([a],[b])=>a.localeCompare(b)).map(([m,org])=>{
- const a=[...org.values()],total=k=>a.reduce((n,r)=>n+r[k],0);
- return `<tr><td>${safe(m)}</td><td class="right">${a.length}</td><td class="right">${fmt(total('headcount'))}</td><td class="right">${fmt(total('hires'))}</td><td class="right">${fmt(total('exits'))}</td><td>${getSnapshot(m)?'기록 있음':'신규 등록'}</td></tr>`;
+ const items=[...p.months].sort(([a],[b])=>a.localeCompare(b));
+ const rows=items.map(([m,org])=>{const newer=metrics(org),older=getSnapshot(m),before=older?snapshotMetrics(older):null;
+ return `<tr><td>${importMode==='replace'?`<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-simple-replace-month="${safe(m)}" style="width:auto" ${selectedReplacementMonths.has(m)?'checked':''} ${p.errors.length?'disabled':''}><b>${safe(m)}</b></label>`:safe(m)}</td><td class="right">${newer.organizations}</td><td class="right">${before?fmt(before.headcount):'-'} → <b>${fmt(newer.headcount)}</b>${before?` (${signed(newer.headcount-before.headcount)})`:''}</td><td class="right">${before?fmt(before.hires):'-'} → ${fmt(newer.hires)}</td><td class="right">${before?fmt(before.exits):'-'} → ${fmt(newer.exits)}</td><td>${older?(replacementEligible(older)?'기존 간편기록':'직원별/기타 기록'):'신규 등록'}</td></tr>`;
  }).join('');
  const warnings=[...previewWarnings.values()].flat();
- return `<div class="notice">총 ${p.rows}행 · 예시 제외 ${p.skipped.length}행 · 등록 예정 ${p.months.size}개월 · 오류 ${p.errors.length}건 · 증감 차이 확인 ${warnings.length}건</div>
- <div class="tablewrap"><table><thead><tr><th>기준월</th><th class="right">조직 수</th><th class="right">월말 인원</th><th class="right">입사</th><th class="right">퇴사</th><th>등록 상태</th></tr></thead><tbody>${rows}</tbody></table></div>
- ${p.errors.length?`<div class="notice" style="background:#fff1f0;color:#a02323;border-color:#ffcccc"><b>등록 불가:</b><ul>${p.errors.slice(0,25).map(x=>`<li>${safe(x)}</li>`).join('')}</ul>${p.errors.length>25?'외 '+(p.errors.length-25)+'건':''}</div>`:''}
- ${warnings.length?`<details style="margin-top:10px"><summary>인원 증감과 입퇴사 순증감 차이 ${warnings.length}건 확인</summary><p class="hint">전입·전출이나 집계 범위 변경으로 차이가 날 수 있으므로 자동 수정하지 않습니다.</p><ul>${warnings.slice(0,40).map(x=>`<li>${safe(x)}</li>`).join('')}</ul></details>`:''}`;
+ const diff=importMode==='replace'?items.filter(([m])=>selectedReplacementMonths.has(m)).map(([m,org])=>{
+ const changes=replacementOrgDiff(m,org).filter(r=>r.prev===null||r.next===null||r.prev!==r.next||r.oldH!==r.newH||r.oldE!==r.newE);
+ return `<details open style="margin:12px 0"><summary><b>${safe(m)} 조직별 변경 ${changes.length}건</b> (기존 ${Object.keys(getSnapshot(m)?.units||{}).length}개 조직 → 엑셀 ${org.size}개 조직)</summary><div class="tablewrap" style="max-height:300px"><table><thead><tr><th>법인 / 본부 / 부서</th><th>월말 인원 (기존 → 신규)</th><th>입사 (기존 → 신규)</th><th>퇴사 (기존 → 신규)</th></tr></thead><tbody>${changes.slice(0,250).map(r=>`<tr><td>${safe(r.key.split('␟').join(' / '))}</td><td>${r.prev===null?'없음':fmt(r.prev)} → ${r.next===null?'삭제':fmt(r.next)}</td><td>${r.oldH===null?'없음':fmt(r.oldH)} → ${r.newH===null?'삭제':fmt(r.newH)}</td><td>${r.oldE===null?'없음':fmt(r.oldE)} → ${r.newE===null?'삭제':fmt(r.newE)}</td></tr>`).join('')||'<tr><td colspan="4">수치 변경 없음</td></tr>'}</tbody></table></div>${changes.length>250?`<p class="hint">총 ${changes.length}개 변경 중 250개만 미리 표시합니다.</p>`:''}${changes.some(r=>r.next===null)?'<p style="color:#aa3028"><b>주의:</b> 엑셀에 누락된 조직은 교체 시 해당 월에서 제거됩니다.</p>':''}</details>`;
+ }).join(''):'';
+ return `<div class="notice">읽은 행 ${p.rows}행 · 예시 제외 ${p.skipped.length}행 · 파일의 월 ${p.months.size}개 · 오류 ${p.errors.length}건 · 증감 확인 ${warnings.length}건${importMode==='replace'?` · 교체 선택 ${selectedReplacementMonths.size}개월`:''}</div>
+ <div class="tablewrap"><table><thead><tr><th>기준월 ${importMode==='replace'?'(교체할 월 체크)':''}</th><th class="right">조직 수</th><th class="right">월말 인원 기존 → 새 값</th><th class="right">입사 기존 → 새 값</th><th class="right">퇴사 기존 → 새 값</th><th>등록 상태</th></tr></thead><tbody>${rows}</tbody></table></div>
+ ${p.errors.length?`<div class="notice" style="background:#fff1f0;color:#a02323;border-color:#ffcccc"><b>등록 불가:</b><ul>${p.errors.slice(0,25).map(z=>`<li>${safe(z)}</li>`).join('')}</ul></div>`:''}
+ ${importMode==='replace'?`<p class="hint"><b>체크한 달만 교체</b>합니다. 다른 달은 교체하지 않습니다. 위에서 선택한 달에 대해서만 아래 조직별 변경 내역이 나타납니다.</p>${diff}`:''}
+ ${warnings.length?`<details style="margin-top:10px"><summary>월간 순증감 차이 ${warnings.length}건 확인</summary><ul>${warnings.slice(0,40).map(z=>`<li>${safe(z)}</li>`).join('')}</ul></details>`:''}`;
 }
+function canApply(){return Boolean(preview&&!preview.errors.length&&preview.months.size&&(importMode!=='replace'||selectedReplacementMonths.size));}
+function renderPreview(){if(preview)byId('simplePreview').innerHTML=status(preview);byId('simpleApply').disabled=!canApply();}
 function page(){
  document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view==='simpleMonthly'));
  byId('heading').textContent='과거 월별 인원 간편등록';
- byId('subheading').textContent='완료된 모든 연도의 월말 인원·입사·퇴사 일괄등록';
+ byId('subheading').textContent='완료된 월말 인원 신규 등록 또는 선택월 기존 자료 교체';
  byId('content').innerHTML=markup();
+ byId('content').querySelectorAll('input[name="simpleMode"]').forEach(el=>el.addEventListener('change',e=>{
+  if(!e.target.checked)return;
+  importMode=e.target.value;preview=null;selectedReplacementMonths.clear();replacementOriginals.clear();previewWarnings.clear();page();
+ }));
+ byId('simplePreview').addEventListener('change',e=>{
+  const m=e.target?.dataset?.simpleReplaceMonth;
+  if(!m||!preview||!preview.months.has(m))return;
+  if(e.target.checked)selectedReplacementMonths.add(m);else selectedReplacementMonths.delete(m);
+  renderPreview();
+ });
  byId('simpleExcelFile').onchange=async e=>{
-  preview=null;previewWarnings.clear();byId('simpleApply').disabled=true;byId('simpleComplete').checked=false;
+  preview=null;selectedReplacementMonths.clear();replacementOriginals.clear();previewWarnings.clear();byId('simpleApply').disabled=true;byId('simpleComplete').checked=false;
   const f=e.target.files?.[0];if(!f)return;
   byId('simpleFileName').textContent=f.name;byId('simplePreview').textContent='엑셀 파일 검사 중...';
-  try{preview=stage(await window.__hrReadSimpleMonthlyXlsx(f));byId('simplePreview').innerHTML=status(preview);byId('simpleApply').disabled=!!preview.errors.length;}
-  catch(err){byId('simplePreview').textContent='파일 검사 실패: '+String(err?.message||err);}
+  try{
+   preview=stage(await window.__hrReadSimpleMonthlyXlsx(f));
+   if(importMode==='replace')for(const m of preview.months.keys())replacementOriginals.set(m,JSON.stringify(getSnapshot(m)||null));
+   renderPreview();
+  }catch(err){preview=null;byId('simplePreview').textContent='파일 검사 실패: '+String(err?.message||err);}
  };
  byId('simpleApply').onclick=apply;
 }
-function apply(){
- if(!preview||preview.errors.length||!preview.months.size)return alert('검증된 파일을 먼저 선택하세요.');
+function makeSnapshot(m,org){
+ const [year,month]=m.split('-').map(Number),units={},flow_units={};
+ for(const [key,r] of org){units[key]=r.headcount;flow_units[key]={hires:r.hires,exits:r.exits};}
+ return {year,month,units,total:Object.values(units).reduce((a,b)=>a+b,0),flow_units,source:'간편 월별인원 XLSX',historical_import:true,aggregate_only:true,captured:`${m} 월말 간편 등록`,imported_at:new Date().toISOString()};
+}
+async function apply(){
+ if(!canApply())return alert('검증된 엑셀 및 교체할 월을 먼저 선택하세요.');
  if(!window.__hrCloudConnected?.())return alert('공동 DB 로그인 후 이용하세요.');
- if(!byId('simpleComplete').checked)return alert('각 월별 전체 조직 자료가 맞는지 확인해 주세요.');
- const collisions=[...preview.months.keys()].filter(getSnapshot);
- if(collisions.length)return alert('기존 기록이 있는 월을 덮어쓸 수 없습니다: '+collisions.join(', '));
- const months=[...preview.months].sort(([a],[b])=>a.localeCompare(b));
- if(!confirm(`${months.length}개월의 월말 인원 및 입퇴사 수를 공동 DB에 저장 요청합니다.\n직원 명부나 기존 기록은 변경하지 않습니다.\n계속하시겠습니까?`))return;
- const records=months.map(([m,org])=>{
-  const [year,month]=m.split('-').map(Number),units={},flow_units={};
-  for(const [key,r] of org){units[key]=r.headcount;flow_units[key]={hires:r.hires,exits:r.exits};}
-  return {year,month,units,total:Object.values(units).reduce((a,b)=>a+b,0),flow_units,source:'간편 월별인원 XLSX',historical_import:true,aggregate_only:true,captured:`${m} 월말 간편 등록`,imported_at:new Date().toISOString()};
- });
- db.snapshots??=[];db.snapshots.push(...records);preview=null;
- commit('월별 인원 간편 일괄등록',`${records.length}개월 / 인원·입사·퇴사 월별 합계`);
- alert('공동 DB에 저장을 요청했습니다. 저장 완료 표시를 확인하고 대시보드 및 인력 증감 분석에서 재조회하세요.');page();
+ if(!byId('simpleComplete').checked)return alert('선택 월별 모든 조직 자료의 완결성과 정확성을 확인해 주세요.');
+ // Prevent editing while the background cloud synchronization is in progress.
+ if(window.__hrMonthCloud?.ready&&!window.__hrMonthCloud.ready())return alert('공동 DB가 저장 중이거나 동기화되지 않았습니다. 저장 완료 후 다시 시도하세요.');
+ const selected=[...preview.months].sort(([a],[b])=>a.localeCompare(b)).filter(([m])=>importMode==='new'||selectedReplacementMonths.has(m));
+ const duplicates=(db.snapshots||[]).filter(s=>selected.some(([m])=>snapshotKey(s.year,s.month)===snapshotKey(...m.split('-').map(Number))));
+ if(duplicates.some(s=>selected.filter(([m])=>snapshotKey(s.year,s.month)===snapshotKey(...m.split('-').map(Number))).length>1))return alert('기존 월말 기록 중 중복 월이 있습니다. 교체할 수 없습니다.');
+ if(importMode==='new'&&duplicates.length)return alert('기존 기록이 있는 월은 신규 등록할 수 없습니다. 엑셀을 다시 검사하세요.');
+ if(importMode==='replace'){
+  for(const [m] of selected){
+   const matches=(db.snapshots||[]).filter(s=>snapshotKey(s.year,s.month)===snapshotKey(...m.split('-').map(Number)));
+   if(matches.length!==1||!replacementEligible(matches[0]))return alert(`${m}: 교체할 수 있는 간편등록 월말 기록이 정확히 1건 있어야 합니다.`);
+   if(JSON.stringify(matches[0])!==replacementOriginals.get(m))return alert(`${m}: 엑셀 검사 후 기존 기록이 변경됐습니다. 파일을 다시 선택해 확인하세요.`);
+  }
+ }
+ if(!selected.length)return alert('교체할 월을 선택하세요.');
+ const records=selected.map(([m,org])=>makeSnapshot(m,org));
+ const summary=selected.map(([m,org])=>{
+  const old=getSnapshot(m),prev=old?snapshotMetrics(old):null,next=metrics(org);
+  return `${m}: 월말 ${prev?prev.headcount:'신규'} → ${next.headcount}${prev?` (${signed(next.headcount-prev.headcount)})`:''}, 입사 ${prev?prev.hires:'신규'} → ${next.hires}, 퇴사 ${prev?prev.exits:'신규'} → ${next.exits}`;
+ }).join('\n');
+ if(!confirm(`${importMode==='replace'?'선택한 기존 월을 교체':'신규 월을 등록'}합니다.\n\n${summary}\n\n다른 월과 직원정보는 변경하지 않습니다. 계속하시겠습니까?`))return;
+ if(importMode==='replace'){
+  const entered=prompt('안전 확인: 교체할 월 수를 숫자로 입력하세요. ('+selected.length+'개월)');
+  if(entered===null)return;
+  if(entered.trim()!==String(selected.length))return alert('교체 월 수가 일치하지 않아 저장하지 않았습니다.');
+  const now=new Date().toISOString(),backupItems=[];
+  for(const [m] of selected){const original=getSnapshot(m);backupItems.push({id:'monthly-'+now+'-'+m,month:m,replaced_at:now,source:'간편등록 선택월 교체',previous:structuredClone(original)});}
+  db.monthly_replacement_backups??=[];
+  db.monthly_replacement_backups.push(...backupItems);
+  for(const [m] of selected){const idx=db.snapshots.findIndex(s=>snapshotKey(s.year,s.month)===snapshotKey(...m.split('-').map(Number)));db.snapshots[idx]=records.find(s=>snapshotKey(s.year,s.month)===snapshotKey(...m.split('-').map(Number)));}
+  preview=null;selectedReplacementMonths.clear();replacementOriginals.clear();
+  commit('과거 월별 인원 선택월 교체등록',`${records.length}개월: ${selected.map(([m])=>m).join(', ')} / 교체 전 기록 백업 저장`);
+ }else{
+  db.snapshots??=[];db.snapshots.push(...records);preview=null;
+  commit('월별 인원 간편 일괄등록',`${records.length}개월 / 인원·입사·퇴사 월별 합계`);
+ }
+ alert('공동 DB 저장을 요청했습니다. 상단 저장 완료 상태를 확인하고 다시 조회하세요.');page();
 }
 const folders=[...document.querySelectorAll('.nav-folder')];
 const system=folders.find(f=>f.querySelector('.folder-head')?.textContent.includes('시스템 관리'))?.querySelector('.folder-items');
