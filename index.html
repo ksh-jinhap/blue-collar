@@ -3262,6 +3262,14 @@ window.saveRetirementContractConversion=function(id){
  #hrRecordOverlay .hr-record-sheet footer{break-inside:avoid}
 }
 
+/* Disciplinary history: isolated card editor and print layout. */
+#hrRecordOverlay [data-list="disciplinary"] .hr-record-edit-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 0;border-bottom:1px solid #e2e8f0;align-items:start}
+#hrRecordOverlay [data-list="disciplinary"] .hr-record-edit-row textarea{width:100%;resize:vertical;min-height:54px;padding:7px 8px}
+#hrRecordOverlay [data-list="disciplinary"] .hr-record-edit-row button{grid-column:4;justify-self:end}
+#hrRecordPrintArea .hr-record-disciplinary td:nth-child(7),#hrRecordPrintArea .hr-record-disciplinary td:nth-child(8){text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+@media screen and (max-width:720px){#hrRecordOverlay [data-list="disciplinary"] .hr-record-edit-row{grid-template-columns:repeat(2,minmax(0,1fr))}#hrRecordOverlay [data-list="disciplinary"] .hr-record-edit-row button{grid-column:2}}
+@media print{#hrRecordOverlay #hrRecordPrintArea .hr-record-disciplinary.hr-record-no-data{display:block!important}#hrRecordOverlay #hrRecordPrintArea .hr-record-disciplinary td:nth-child(7),#hrRecordOverlay #hrRecordPrintArea .hr-record-disciplinary td:nth-child(8){text-align:left!important}}
+
 /* Compact HR card: left photo/basic details, right education/career; aligned address. */
 #hrRecordPrintArea .hr-record-top{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);gap:12px;align-items:start}
 #hrRecordPrintArea .hr-record-primary{display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px;align-items:start;min-width:0}
@@ -3505,7 +3513,8 @@ window.saveRetirementContractConversion=function(id){
  {key:'family',title:'가족사항',columns:[['name','가족성명'],['relation','관계'],['note','비고']]},
  {key:'school',title:'학력사항',columns:[['category','학력구분'],['admission','입학일자'],['graduation','졸업일자'],['school','학교명'],['major','전공명']]},
  {key:'career',title:'경력사항',columns:[['start_date','경력시작일'],['end_date','경력종료일'],['company','회사명'],['role','직위명'],['duty','담당업무']]},
- {key:'licenses',title:'자격/면허사항',columns:[['name','자격/면허명'],['issuer','발급기관']]}
+ {key:'licenses',title:'자격/면허사항',columns:[['name','자격/면허명'],['issuer','발급기관']]},
+ {key:'disciplinary',title:'징계 내역',columns:[['headquarters','본부'],['department','부서'],['name','성명'],['position','직위'],['disciplinary_date','징계 처분일'],['disciplinary_grade','징계 등급'],['reason','징계 사유'],['note','비고']]}
  ];
  const extraOf=e=>e.hr_record_card&&typeof e.hr_record_card==='object'&&!Array.isArray(e.hr_record_card)?e.hr_record_card:{};
  const arrOf=(extra,k)=>Array.isArray(extra[k])?extra[k]:[];
@@ -3608,6 +3617,7 @@ window.saveRetirementContractConversion=function(id){
    '경력사항':['19%','19%','21%','15%','26%'],
    '가족사항':['34%','24%','42%'],
    '자격/면허사항':['55%','45%'],
+   '징계 내역':['12%','13%','9%','9%','15%','12%','20%','10%'],
    '인사변동사항':['11%','13%','15%','15%','10%','9%','27%'],
    '휴직 · 산재 · 육아휴직':['23%','13%','32%','32%']
   };
@@ -3616,6 +3626,7 @@ window.saveRetirementContractConversion=function(id){
    '경력사항':'hr-record-centered hr-record-career',
    '가족사항':'hr-record-centered hr-record-family',
    '자격/면허사항':'hr-record-centered hr-record-licenses',
+   '징계 내역':'hr-record-centered hr-record-disciplinary',
    '인사변동사항':'hr-record-appointments',
    '휴직 · 산재 · 육아휴직':'hr-record-centered hr-record-leave'
   };
@@ -3661,6 +3672,7 @@ window.saveRetirementContractConversion=function(id){
       ${sectionHtml.career}
       ${sectionHtml.family}
       ${sectionHtml.licenses}
+      ${sectionHtml.disciplinary}
       ${leaveTable}
      </div>
     </div>
@@ -3772,7 +3784,7 @@ window.saveRetirementContractConversion=function(id){
   const listContainer=root.querySelector('#hrRecordListEditor');
   for(const item of lists){const box=document.createElement('section');box.className='hr-record-edit-section';box.dataset.list=item.key;
    box.innerHTML=`<div class="hr-record-edit-head"><h3>${safe(item.title)}</h3><button type="button" class="btn tiny" data-add-list="${safe(item.key)}">+ 행 추가</button></div><div class="hr-record-edit-rows"></div>`;listContainer.append(box);
-   const rows=box.querySelector('.hr-record-edit-rows');arrOf(x,item.key).forEach(rec=>addRow(rows,item,rec));if(!rows.children.length)addRow(rows,item,{});
+   const rows=box.querySelector('.hr-record-edit-rows');arrOf(x,item.key).forEach(rec=>addRow(rows,item,rec));if(!rows.children.length&&item.key!=='disciplinary')addRow(rows,item,{});
   }
   renderAppointmentEditor(root,e);
   setupCardDateEntry(root);
@@ -3789,6 +3801,10 @@ window.saveRetirementContractConversion=function(id){
    for(const input of root.querySelectorAll('input[data-card-date="list"]')){
     if(input.value.trim()&&!cardDateISO(input.value)){alert('학력·경력 날짜는 유효한 YYYY.MM.DD 형식으로 입력해 주세요.');input.focus();return;}
    }
+   for(const rec of updated.disciplinary||[]){
+    if(!cardDateISO(rec.disciplinary_date)||!rec.disciplinary_grade||!rec.reason){alert('징계 내역의 처분일, 징계 등급, 징계 사유를 입력해 주세요.');return;}
+    rec.disciplinary_date=cardDateDisplay(rec.disciplinary_date);
+   }
    const appointmentChanges=prepareAppointmentChanges(root,e);
    if(!appointmentChanges)return;
    e.hr_record_card=updated;
@@ -3798,9 +3814,30 @@ window.saveRetirementContractConversion=function(id){
   };
  }
  function addRow(target,item,data){const row=document.createElement('div');row.className='hr-record-edit-row';
+  if(item.key==='disciplinary'){
+   const e=getEmp(currentId)||{};
+   const values=Object.keys(data).length?data:{headquarters:e.headquarters,department:e.department,name:e.name,position:e.position};
+   row.innerHTML=item.columns.map(([key,label])=>{
+    const value=safe(key==='disciplinary_date'?cardDateDisplay(values[key]||''):(values[key]||''));
+    return `<label>${safe(label)}${['reason','note'].includes(key)?`<textarea data-column="${key}" rows="2">${value}</textarea>`:`<input data-column="${key}" value="${value}" ${key==='disciplinary_date'?'data-card-date="disciplinary"':''}>`}</label>`;
+   }).join('')+'<button type="button" class="btn tiny danger">삭제</button>';
+   row.querySelector('button').onclick=()=>row.remove();target.append(row);setupCardDateEntry(target.closest('#hrRecordOverlay')||target);return;
+  }
   row.innerHTML=item.columns.map(([key,label])=>`<label>${safe(label)}<input data-column="${safe(key)}" value="${safe(['admission','graduation','start_date','end_date'].includes(key)?cardDateDisplay(data[key]||''):(item.key==='school'&&key==='category'?(getEmp(currentId)?.education||''):(data[key]||'')))}" ${['admission','graduation','start_date','end_date'].includes(key)?'data-card-date="list"':''} ${item.key==='school'&&key==='category'?'readonly title="생산직 인원관리의 학력 항목에서 자동 반영"':''}></label>`).join('')+(item.key==='career'&&data.period?`<input type="hidden" data-column="period" value="${safe(data.period)}">`:'')+'<button type="button" class="btn tiny danger">삭제</button>';
   row.querySelector('button').onclick=()=>row.remove();target.append(row);setupCardDateEntry(target.closest('#hrRecordOverlay')||target);
  }
+ // Fit the full record card to the printable A4 landscape area, without removing rows.
+ function fitCardPrint(){
+  const sheet=document.getElementById('hrRecordPrintArea');if(!sheet)return;
+  sheet.style.zoom='1';sheet.style.setProperty('width','281mm','important');
+  window.__hrFitEducationCells?.();
+  const height=sheet.getBoundingClientRect().height;
+  const limit=192*96/25.4;
+  const scale=Math.min(1,limit/Math.max(1,height));
+  sheet.style.zoom=String(scale);
+ }
+ window.addEventListener('beforeprint',fitCardPrint);
+ window.addEventListener('afterprint',()=>{const sheet=document.getElementById('hrRecordPrintArea');if(sheet){sheet.style.removeProperty('zoom');sheet.style.removeProperty('width');window.__hrFitEducationCells?.();}});
  window.__hrRecordCardOpen=function(id){if(typeof window.__hrCloudConnected==='function'&&!window.__hrCloudConnected()){alert('공동 DB 로그인 후 열 수 있습니다.');return;}
   const e=getEmp(id);if(!e){alert('직원을 찾을 수 없습니다.');return;}currentId=String(id);renderCard(e);
  };
