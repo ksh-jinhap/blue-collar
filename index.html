@@ -245,6 +245,18 @@ document.addEventListener('input',e=>{if(e.target.id==='unionSearch'){unionSearc
 const SEARCH_INPUT_IDS=new Set(['employeeSearch','recruitSearch','unionSearch','leaderSearch','bulkSearch','masterSearch','exitSearch','interviewQuery']);
 const imeComposing=new Set();
 const searchRefreshTimers=new Map();
+function refreshEmployeeSearchResults(){
+  if(view!=='employees')return;
+  const input=document.getElementById('employeeSearch');
+  const panel=input?.closest('.panel');if(!panel)return;
+  const next=document.createElement('template');next.innerHTML=employeesView();
+  const source=next.content.querySelector('.panel');if(!source)return;
+  const oldTable=panel.querySelector('.tablewrap'),newTable=source.querySelector('.tablewrap');
+  const oldSummary=panel.querySelector('.summaryline'),newSummary=source.querySelector('.summaryline');
+  if(oldTable&&newTable)oldTable.replaceWith(newTable);
+  if(oldSummary&&newSummary)oldSummary.replaceWith(newSummary);
+}
+
 function scheduleSearchRender(id){
   clearTimeout(searchRefreshTimers.get(id));
   if(imeComposing.has(id)||document.getElementById(id)?.isComposing)return;
@@ -268,7 +280,7 @@ document.addEventListener('compositionend',e=>{if(SEARCH_INPUT_IDS.has(e.target.
   e.target.dispatchEvent(new Event('input',{bubbles:true}));
 }},true);
 
-document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));$('#saveNow').addEventListener('click',()=>{if(save())alert('공동 DB 저장을 요청했습니다. 상단에 공동 DB 저장 완료가 나타나면 반영된 것입니다.')});$('#modalWrap').addEventListener('click',e=>{if(e.target===$('#modalWrap'))closeModal()});document.addEventListener('change',e=>{if(e.target.id==='planYear'){let y=Number(e.target.value);if(y>=2000&&y<=2100){planYear=y;render()}}if(e.target.id==='planMonth'){planMonth=Number(e.target.value);render()}if(['fCorp','fDept','fStatus'].includes(e.target.id)){filters[{fCorp:'corporation',fDept:'department',fStatus:'status'}[e.target.id]]=e.target.value;render()}});document.addEventListener('input',e=>{if(e.target.id==='recruitSearch'){recruitmentSearch=e.target.value;scheduleSearchRender('recruitSearch')}if(e.target.id==='employeeSearch'){search=e.target.value;scheduleSearchRender('employeeSearch')}});render();
+document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));$('#saveNow').addEventListener('click',()=>{if(save())alert('공동 DB 저장을 요청했습니다. 상단에 공동 DB 저장 완료가 나타나면 반영된 것입니다.')});$('#modalWrap').addEventListener('click',e=>{if(e.target===$('#modalWrap'))closeModal()});document.addEventListener('change',e=>{if(e.target.id==='planYear'){let y=Number(e.target.value);if(y>=2000&&y<=2100){planYear=y;render()}}if(e.target.id==='planMonth'){planMonth=Number(e.target.value);render()}if(['fCorp','fDept','fStatus'].includes(e.target.id)){filters[{fCorp:'corporation',fDept:'department',fStatus:'status'}[e.target.id]]=e.target.value;render()}});document.addEventListener('input',e=>{if(e.target.id==='recruitSearch'){recruitmentSearch=e.target.value;scheduleSearchRender('recruitSearch')}if(e.target.id==='employeeSearch'){search=e.target.value;refreshEmployeeSearchResults()}});render();
 </script><script>/* Shared collaboration extension: GitHub Pages UI + authenticated Supabase REST.
    Public project key is not a secret. RLS restricts data to approved users. */
 (function(){
@@ -3268,7 +3280,7 @@ window.saveRetirementContractConversion=function(id){
 #hrRecordOverlay [data-list="disciplinary"] .hr-record-edit-row button{grid-column:4;justify-self:end}
 #hrRecordPrintArea .hr-record-disciplinary td:nth-child(7),#hrRecordPrintArea .hr-record-disciplinary td:nth-child(8){text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
 @media screen and (max-width:720px){#hrRecordOverlay [data-list="disciplinary"] .hr-record-edit-row{grid-template-columns:repeat(2,minmax(0,1fr))}#hrRecordOverlay [data-list="disciplinary"] .hr-record-edit-row button{grid-column:2}}
-@media print{#hrRecordOverlay #hrRecordPrintArea .hr-record-disciplinary.hr-record-no-data{display:block!important}#hrRecordOverlay #hrRecordPrintArea .hr-record-disciplinary td:nth-child(7),#hrRecordOverlay #hrRecordPrintArea .hr-record-disciplinary td:nth-child(8){text-align:left!important}}
+@media print{#hrRecordOverlay #hrRecordPrintArea .hr-record-disciplinary.hr-record-no-data{display:none!important}#hrRecordOverlay #hrRecordPrintArea .hr-record-disciplinary td:nth-child(7),#hrRecordOverlay #hrRecordPrintArea .hr-record-disciplinary td:nth-child(8){text-align:left!important}}
 
 /* Compact HR card: left photo/basic details, right education/career; aligned address. */
 #hrRecordPrintArea .hr-record-top{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);gap:12px;align-items:start}
@@ -3610,6 +3622,7 @@ window.saveRetirementContractConversion=function(id){
  ];
  function tableSection(title,cols,rows){
   rows=rows.filter(row=>row.some(v=>String(v??'').trim()!==''));
+  if(!rows.length)return ''; // No empty heading or table in card or print.
   // Fixed column proportions apply to both on-screen cards and A4 landscape print.
   // Keep the export/record values unchanged: only add section classes and col widths.
   const layouts={
@@ -3868,7 +3881,7 @@ window.saveRetirementContractConversion=function(id){
     th{background:#f2f5fa;color:#24314a;font-weight:700}
     .hr-record-appointments td:last-child,.hr-record-disciplinary td:nth-child(7),.hr-record-disciplinary td:nth-child(8){text-align:left;white-space:pre-wrap}
     .hr-record-disciplinary table{font-size:.79em}
-    .hr-record-no-data{display:none}.hr-record-disciplinary.hr-record-no-data{display:block}
+    .hr-record-no-data{display:none!important}
     .hr-record-empty{color:#64748b}
     footer{margin-top:auto;padding-top:.45em;text-align:right;font-size:.8em;color:#536174}
     @media print{html{width:297mm;height:210mm;margin:0!important;padding:0!important}body{width:297mm;height:210mm;margin:0!important;padding:3mm!important}#hrRecordPrintArea{width:291mm;break-inside:avoid} .print-controls{display:none!important}}
@@ -3876,39 +3889,27 @@ window.saveRetirementContractConversion=function(id){
     .hr-record-appointments th,.hr-record-appointments td{white-space:nowrap;overflow-wrap:normal;word-break:normal;overflow:hidden}
     .hr-record-appointments td:last-child{white-space:nowrap}
     .hr-print-one-line{display:inline-block;white-space:nowrap;max-width:none;transform-origin:left center}
-    #hrRecordPrintArea{height:204mm;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:2mm}
+    #hrRecordPrintArea{height:auto;display:flex;flex-direction:column;gap:0}
     .hr-record-top{min-height:0;align-items:start;gap:2mm}
     .hr-record-left-column,.hr-record-right{display:block;min-height:0}
     .hr-record-section{break-inside:avoid}
     .hr-record-bottom{display:block}
-    .hr-record-appointments td,.hr-record-appointments th{padding-top:var(--right-pad,.23em);padding-bottom:var(--right-pad,.23em)}
-    .hr-record-bottom td,.hr-record-bottom th{padding-top:var(--left-pad,.23em);padding-bottom:var(--left-pad,.23em)}
-    footer{margin:0;padding:0;align-self:end}
+    th,td,.hr-record-item strong,.hr-record-item span,.hr-record-photo-caption strong,.hr-record-subtitle{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;overflow:hidden}
+    .hr-print-one-line{display:inline-block!important;white-space:nowrap!important;max-width:none;transform-origin:left center;vertical-align:middle;font-size:inherit;line-height:inherit;color:inherit;overflow:visible!important}.hr-record-item .hr-print-one-line{font-size:inherit;color:inherit}
+    footer{margin:.5em 0 0;padding:0;align-self:stretch}
     @media screen{html{background:#e5e7eb}body{margin:0 auto;position:relative}.print-controls{position:fixed;right:12px;bottom:12px;background:white;border:1px solid #cbd5e1;padding:10px;z-index:10;box-shadow:0 2px 8px #0002}.print-controls button{padding:8px 15px;cursor:pointer}}
    </style></head><body></body></html>`);doc.close();
    const sheet=doc.importNode(source,true);sheet.removeAttribute('style');
    sheet.querySelectorAll('.hr-education-fit').forEach(span=>span.replaceWith(doc.createTextNode(span.textContent)));
    doc.body.append(sheet);
    await Promise.all([doc.fonts?.ready,...Array.from(sheet.querySelectorAll('img'),img=>img.decode?.().catch(()=>{}))]);
-   const cells=Array.from(sheet.querySelectorAll('.hr-record-appointments th,.hr-record-appointments td'));
+   const cells=Array.from(sheet.querySelectorAll('th,td,.hr-record-item strong,.hr-record-item>span,.hr-record-photo-caption strong,.hr-record-subtitle')).filter(cell=>cell.getClientRects().length);
    for(const cell of cells){const span=doc.createElement('span');span.className='hr-print-one-line';span.textContent=cell.textContent;cell.replaceChildren(span);}
-   // Fit individual history cells without wrapping or removing their text.
-   function fitCells(){for(const cell of cells){const span=cell.firstElementChild;span.style.fontSize='';span.style.transform='none';const style=win.getComputedStyle(cell);const available=Math.max(1,cell.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-1);const width=span.getBoundingClientRect().width;if(width>available){const fs=parseFloat(style.fontSize);span.style.fontSize=Math.max(1,fs*available/width*.98)+'px';const w=span.getBoundingClientRect().width;if(w>available)span.style.transform='scaleX('+available/w+')';}}}
-   const top=sheet.querySelector('.hr-record-top'),left=sheet.querySelector('.hr-record-left-column'),right=sheet.querySelector('.hr-record-right');
-   const fits=()=>Math.max(left.getBoundingClientRect().height,right.getBoundingClientRect().height)<=top.getBoundingClientRect().height-1;
-   let low=2,high=22;
-   const measure=fs=>{sheet.style.setProperty('--fs',fs+'px');fitCells();return fits();};
-   if(!measure(low))throw Error('기록량이 너무 많아 한 페이지에 인쇄할 수 없습니다.');
-   for(let i=0;i<24;i++){const mid=(low+high)/2;if(measure(mid))low=mid;else high=mid;}
-   measure(low);
-   // Expand actual table row padding into the available vertical space, never shrink a flex table.
-   for(const [column,prop,selector] of [[left,'--left-pad','.hr-record-bottom tr'],[right,'--right-pad','.hr-record-appointments tr']]){
-    const rows=Array.from(column.querySelectorAll(selector)).filter(r=>r.getClientRects().length);if(!rows.length)continue;
-    let lo=0,hi=low*.23+Math.max(0,top.clientHeight-column.getBoundingClientRect().height)/rows.length;
-    for(let i=0;i<22;i++){const mid=(lo+hi)/2;sheet.style.setProperty(prop,mid+'px');if(column.getBoundingClientRect().height<=top.getBoundingClientRect().height-1)lo=mid;else hi=mid;}
-    sheet.style.setProperty(prop,Math.max(0,lo-.15)+'px');
-   }
-   fitCells();
+   function fitCells(){for(const cell of cells){const span=cell.firstElementChild;span.style.fontSize='';span.style.transform='none';const style=win.getComputedStyle(cell);const available=Math.max(1,cell.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-1);const width=span.getBoundingClientRect().width;if(width>available){const fs=parseFloat(win.getComputedStyle(span).fontSize);span.style.fontSize=Math.max(1,fs*available/width*.97)+'px';}}}
+   const limit=204*96/25.4-2;
+   const measure=fs=>{sheet.style.setProperty('--fs',fs+'px');fitCells();return sheet.getBoundingClientRect().height<=limit;};
+   // Keep natural row heights and normal type size; reduce only if the sheet would overflow.
+   if(!measure(14)){let low=2,high=14;if(!measure(low))throw Error('기록량이 너무 많아 한 페이지에 인쇄할 수 없습니다.');for(let i=0;i<22;i++){const mid=(low+high)/2;if(measure(mid))low=mid;else high=mid;}measure(low);}
    win.addEventListener('afterprint',cleanup,{once:true});
    win.focus();win.print();
   }catch(err){cleanup();alert('인사기록카드 인쇄 실패: '+String(err?.message||err));}
