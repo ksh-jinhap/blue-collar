@@ -293,6 +293,7 @@ try{const saved=JSON.parse(localStorage.getItem(CONFIG_KEY)||'{}');cfg.user=save
 let session=null,rev=null,writing=false,queued=false,dirty=false,conflict=false,polling=false;
 // Expose a read-only authenticated state for later UI extension scripts.
 window.__hrCloudConnected=()=>Boolean(session&&rev!==null);
+window.__hrHealthCloud=()=>({connected:Boolean(session&&rev!==null),ready:Boolean(session&&rev!==null&&!dirty&&!writing&&!polling&&!conflict),revision:rev,dirty,writing,polling,conflict});
 view='cloud';
 let syncTimer=null,refreshTimer=null,lastCloudError='';
 const originalSave=save;
@@ -6064,7 +6065,7 @@ executiveView=function(){
   systemItems.appendChild(btn); // Always the last item
  }
  names[PAGE]=['메뉴 관리','전체 메뉴를 활성화하거나 비활성화합니다. 설정은 공동 DB에 저장됩니다.'];
- const protectedIds=new Set([PAGE,'dashboard','cloud']);
+ const protectedIds=new Set([PAGE,'dashboard','cloud','systemHealth']);
  // An enabled system group is necessary to avoid losing the recovery menu.
  const protectedGroups=new Set(['시스템 관리']);
  const cfg=()=>{if(!db.settings||typeof db.settings!=='object')db.settings={};if(!db.settings.menuVisibility||typeof db.settings.menuVisibility!=='object'||Array.isArray(db.settings.menuVisibility))db.settings.menuVisibility={};return db.settings.menuVisibility;};
@@ -6189,7 +6190,7 @@ executiveView=function(){
  'use strict';
  const navs=document.querySelector('.sidebar .navs');
  if(!navs)return;
- const PROTECTED=new Set(['dashboard','menuManagement','cloud']);
+ const PROTECTED=new Set(['dashboard','menuManagement','cloud','systemHealth']);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const folders=()=>[...navs.querySelectorAll(':scope > .nav-folder')];
  const title=f=>f?.querySelector(':scope > .folder-head')?.textContent.trim().replace(/^▣\s*/,'').replace(/\s*▸\s*$/,'').trim()||'';
@@ -7220,6 +7221,54 @@ window.__hrMonthEndTrace={calculate,panel};
   if(!c&&!h&&!d&&s){const final=window.__hrConfirmed2026?.flow(s.year,s.month);if(final)return {hires:final.hires,exits:final.exits};}
   return prior?.(s,c,h,d)??null;
  };
+})();
+</script>
+<style id="hrHealthStyle">.hr-health-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:15px 0}.hr-health-stat{padding:16px;border:1px solid #e1e7ef;border-radius:10px;background:#fff}.hr-health-stat span{display:block;color:#64748b;font-size:12px}.hr-health-stat strong{display:block;font-size:24px;margin-top:8px}.hr-health-stat.ok strong,.hr-health-tag.ok{color:#087443}.hr-health-stat.warn strong,.hr-health-tag.warn{color:#a54710}.hr-health-stat.bad strong,.hr-health-tag.bad{color:#b42318}.hr-health-tag{font-weight:700;white-space:nowrap}@media(max-width:760px){.hr-health-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>
+<script id="hrSystemHealthV1">
+(function(){
+'use strict';
+const PAGE='systemHealth', byId=id=>document.getElementById(id), arr=(v)=>Array.isArray(v)?v:[], obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v), safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const events=[];let report=null;
+function record(type){events.unshift({type,at:new Date().toLocaleTimeString('ko-KR')});if(events.length>50)events.length=50;}
+window.addEventListener('error',e=>{if(e instanceof ErrorEvent)record('JavaScript 실행 오류');else if(e.target?.tagName==='SCRIPT')record('스크립트 로드 오류');},true);
+window.addEventListener('unhandledrejection',()=>record('비동기 처리 오류'));
+const required=['employees','history','plans','audit','recruitment','snapshots'];
+const optional=['ojt_plans','ojt_outcomes','reference_master','office_union_members','hr_change_comparisons','monthly_replacement_backups'];
+function dup(items,key){const seen=new Set(),repeated=new Set();for(const item of items){const v=String(item?.[key]??'').trim();if(!v)continue;if(seen.has(v))repeated.add(v);seen.add(v);}return repeated.size;}
+function scan(state){
+ const s=state||{}, employees=arr(s.employees),hist=arr(s.history),snaps=arr(s.snapshots), ids=new Set(employees.map(e=>String(e.id))), groups=new Map(), checks=[];
+ const add=(group,title,n,detail,level='warn')=>checks.push({group,title,status:n===0?'정상':level==='error'?'오류':'확인 필요',count:n,detail});
+ add('저장 구조','필수 자료 형식',required.filter(k=>!Array.isArray(s[k])).length,'필수 배열 6개 검사','error');
+ add('저장 구조','확장 자료 형식',optional.filter(k=>s[k]!=null&&!Array.isArray(s[k])).length,'등록된 확장 배열의 자료 형식 검사','error');
+ add('저장 구조','시스템 설정',obj(s.settings)?0:1,'설정 객체 형식 검사','error');
+ add('직원 자료','중복 직원 식별값',dup(employees,'id'),'동일 식별값의 중복 개수','error');
+ add('직원 자료','중복 사번',dup(employees,'employee_no'),'사번 중복값 개수','error');
+ add('직원 자료','필수 직원 항목 누락',employees.filter(e=>!e?.id||!String(e.employee_no??'').trim()||!String(e.name??'').trim()).length,'식별값·사번·성명 확인','error');
+ add('직원 자료','재직 인원의 소속 미지정',employees.filter(e=>e.status!=='퇴사'&&(!e.corporation||!e.headquarters||!e.department)).length,'법인·본부·부서 확인');
+ add('직원 자료','퇴사일 미기록',employees.filter(e=>e.status==='퇴사'&&!/^\d{4}-\d{2}-\d{2}$/.test(String(e.exit_date||''))).length,'퇴사자 자료의 직접 기록 기준');
+ add('연동 자료','직원과 연결되지 않은 연혁',hist.filter(h=>h.employee_id!=null&&!ids.has(String(h.employee_id))).length,'과거 기록일 수 있으므로 자동 삭제하지 않음');
+ for(const a of snaps){const k=Number(a.year)+'-'+String(Number(a.month)).padStart(2,'0');groups.set(k,(groups.get(k)||0)+1);}
+ add('월별 인원','월말 기록 중복',[...groups.values()].filter(n=>n>1).length,'동일 연도·월 기록 확인','error');
+ add('월별 인원','월말 인원 값 오류',snaps.filter(a=>!Number.isInteger(Number(a.year))||Number(a.month)<1||Number(a.month)>12||!Number.isInteger(Number(a.month))||a.total==null||!Number.isInteger(Number(a.total))||Number(a.total)<0||!obj(a.units)||Object.values(a.units).some(n=>n==null||!Number.isInteger(Number(n))||Number(n)<0)).length,'월·총인원·조직별 인원 자료 형식','error');
+ const mismatches=snaps.filter(a=>obj(a.units)&&a.total!=null&&Number.isFinite(Number(a.total))&&Object.values(a.units).reduce((n,v)=>n+Number(v||0),0)!==Number(a.total)).map(a=>({month:Number(a.year)+'-'+String(Number(a.month)).padStart(2,'0'),total:Number(a.total),sum:Object.values(a.units).reduce((n,v)=>n+Number(v||0),0)}));
+ add('월별 인원','전체와 조직별 합계 차이',mismatches.length,'차이가 있어도 자료를 자동 변경하지 않음');
+ const flowDiff=[];for(const a of snaps){const f=a.hr_confirmed_flow;if(!obj(f))continue;const y=Number(a.year),m=Number(a.month),prev=snaps.find(b=>Number(b.year)===(m===1?y-1:y)&&Number(b.month)===(m===1?12:m-1));if(!prev)continue;const diff=Number(a.hr_confirmed_headcount??a.total)-Number(prev.hr_confirmed_headcount??prev.total)-Number(f.hires)+Number(f.exits);if(!Number.isFinite(diff)||diff!==0)flowDiff.push({month:y+'-'+String(m).padStart(2,'0'),diff:Number.isFinite(diff)?diff:null});}
+ add('월별 인원','확정 입퇴사와 인원 변동 차이',flowDiff.length,'전월 말 + 입사 - 퇴사 = 당월 말 기준');
+ const menu=[...document.querySelectorAll('.sidebar .nav[data-view]')];add('프로그램','중복 메뉴 식별값',menu.length-new Set(menu.map(x=>x.dataset.view)).size,'메뉴 연결 식별값 검사');
+ add('프로그램','현재 세션 실행 오류',events.length,'페이지를 연 이후 감지된 오류(최근 최대 50건)','error');
+ const cloud=window.__hrHealthCloud?.()||{connected:!!window.__hrCloudConnected?.(),ready:!!window.__hrMonthCloud?.ready?.()};
+ return {at:new Date().toLocaleString('ko-KR'),checks,mismatches,flowDiff,events:events.slice(),stats:{employees:employees.length,active:employees.filter(e=>e.status!=='퇴사').length,history:hist.length,snapshots:snaps.length,menus:menu.length},cloud};
+}
+function html(r){const good=r.checks.filter(x=>x.status==='정상').length, bad=r.checks.filter(x=>x.status==='오류').length,warn=r.checks.length-good-bad;const tag=s=>`<span class="hr-health-tag ${s==='정상'?'ok':s==='오류'?'bad':'warn'}">${safe(s)}</span>`;
+ return `<section class="panel hr-health"><div class="report-head"><div><h2>시스템 상태 점검</h2><p class="hint">현재 불러온 자료를 조회 전용으로 검사합니다. 점검 결과는 공동 DB를 변경하지 않습니다.</p></div><div class="toolbar"><button class="btn primary" id="hrHealthRun">전체 상태 다시 점검</button><button class="btn" id="hrHealthExport">점검 결과 저장</button></div></div><div class="hr-health-grid">${[['정상',good,'ok'],['확인 필요',warn,'warn'],['오류',bad,'bad'],['공동 DB',r.cloud.connected?(r.cloud.ready?'연결 / 대기':'처리 중·확인'):'미연결','']].map(([n,v,c])=>`<div class="hr-health-stat ${c}"><span>${n}</span><strong>${safe(v)}</strong></div>`).join('')}</div><p class="hint">점검 시각 ${safe(r.at)} · 등록 ${r.stats.employees}명 / 현재 ${r.stats.active}명 / 연혁 ${r.stats.history}건 / 월말 ${r.stats.snapshots}건 / 메뉴 ${r.stats.menus}개</p><div class="notice">저장 상태: ${safe(byId('cloudBadge')?.textContent||'확인 불가')} · 이 화면은 실제 저장, 삭제, 복원 또는 프린터 출력까지 자동 실행하는 기능이 아닙니다.</div><div class="tablewrap"><table><thead><tr><th>구분</th><th>점검 항목</th><th>상태</th><th>건수</th><th>점검 기준</th></tr></thead><tbody>${r.checks.map(x=>`<tr><td>${safe(x.group)}</td><td><b>${safe(x.title)}</b></td><td>${tag(x.status)}</td><td>${x.count}</td><td>${safe(x.detail)}</td></tr>`).join('')}</tbody></table></div></section><section class="panel"><h2>월별 인원 차이 상세</h2>${r.mismatches.length?`<div class="tablewrap"><table><thead><tr><th>기준월</th><th>전체 인원</th><th>조직별 합계</th><th>차이(조직-전체)</th></tr></thead><tbody>${r.mismatches.map(x=>`<tr><td>${safe(x.month)}</td><td>${x.total}</td><td>${x.sum}</td><td>${x.sum-x.total}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">발견된 차이 없음</p>'}<p class="hint">실제 조직별 원자료를 확인하기 전에는 차이를 임의로 조정하지 않습니다.</p></section><section class="panel"><h2>실행 오류 기록</h2>${r.events.length?r.events.map(e=>`<p>${safe(e.at)} · ${safe(e.type)}</p>`).join(''):'<p class="hint">이 페이지를 연 이후 감지된 오류가 없습니다.</p>'}<p class="hint">기록에는 오류 종류 및 시각만 포함되며 직원 정보나 오류 원문은 저장하지 않습니다.</p></section>`;
+}
+function install(){const navs=document.querySelector('.sidebar .navs'),folder=[...navs.querySelectorAll('.nav-folder')].find(f=>f.querySelector('.folder-head')?.textContent.includes('시스템 관리')),root=folder?.querySelector('.folder-items');if(!root)return;let b=navs.querySelector('[data-view="'+PAGE+'"]');if(!b){b=document.createElement('button');b.type='button';b.className='nav';b.dataset.view=PAGE;b.textContent='시스템 상태 점검';b.addEventListener('click',()=>setView(PAGE));const admin=root.querySelector('[data-view="menuManagement"]');root.insertBefore(b,admin||null);}}
+install();names[PAGE]=['시스템 상태 점검','자료 누락·인원 차이·저장 상태·실행 오류를 조회합니다.'];
+const beforeSet=setView,beforeRender=render;
+setView=function(v){if(v!==PAGE)return beforeSet.apply(this,arguments);if(!window.__hrCloudConnected?.())return beforeSet.call(this,'cloud');view=PAGE;render();};
+render=function(){if(view!==PAGE)return beforeRender.apply(this,arguments);if(!window.__hrCloudConnected?.()){view='cloud';return beforeRender.apply(this,arguments);}byId('heading').textContent=names[PAGE][0];byId('subheading').textContent=names[PAGE][1];document.querySelectorAll('.nav[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===PAGE));report=scan(db);byId('content').innerHTML=html(report);};
+document.addEventListener('click',e=>{if(e.target.closest('#hrHealthRun'))render();if(e.target.closest('#hrHealthExport')&&report){const a=document.createElement('a');const u=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'}));a.href=u;a.download='hr_system_health_'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);}});
+window.__hrSystemHealth={scan};
 })();
 </script>
 </body></html>
