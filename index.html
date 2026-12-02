@@ -293,7 +293,7 @@ try{const saved=JSON.parse(localStorage.getItem(CONFIG_KEY)||'{}');cfg.user=save
 let session=null,rev=null,writing=false,queued=false,dirty=false,conflict=false,polling=false;
 // Expose a read-only authenticated state for later UI extension scripts.
 window.__hrCloudConnected=()=>Boolean(session&&rev!==null);
-window.__hrHealthCloud=()=>({connected:Boolean(session&&rev!==null),ready:Boolean(session&&rev!==null&&!dirty&&!writing&&!polling&&!conflict),revision:rev,dirty,writing,polling,conflict});
+window.__hrHealthCloud=()=>({connected:Boolean(session&&rev!==null),ready:Boolean(session&&rev!==null&&!dirty&&!writing&&!polling&&!conflict),revision:rev,dirty,writing,polling,conflict,hasError:Boolean(lastCloudError)});
 view='cloud';
 let syncTimer=null,refreshTimer=null,lastCloudError='';
 const originalSave=save;
@@ -6184,121 +6184,7 @@ executiveView=function(){
 .hr-mm-row{gap:9px}.hr-mm-row>.hr-mm-move{margin-left:auto}.hr-mm-row>label{flex-shrink:0}
 @media(max-width:760px){.hr-mm-row{flex-wrap:wrap;padding:7px 0}.hr-mm-row>.hr-mm-move{order:3;width:100%;justify-content:flex-start}}
 </style>
-<script id="hrMenuPlacement20261123">
-/* Shared menu placement/order; moves existing nav buttons only, preserving their handlers and view IDs. */
-(function(){
- 'use strict';
- const navs=document.querySelector('.sidebar .navs');
- if(!navs)return;
- const PROTECTED=new Set(['dashboard','menuManagement','cloud','systemHealth']);
- const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const folders=()=>[...navs.querySelectorAll(':scope > .nav-folder')];
- const title=f=>f?.querySelector(':scope > .folder-head')?.textContent.trim().replace(/^▣\s*/,'').replace(/\s*▸\s*$/,'').trim()||'';
- const folderByName=name=>folders().find(f=>title(f)===name);
- const container=f=>f?.querySelector(':scope > .folder-items');
- const menuButton=id=>[...navs.querySelectorAll('button.nav[data-view]')].find(b=>b.dataset.view===id);
- const movable=b=>!!b&&b.classList.contains('nav')&&b.dataset.view&&!PROTECTED.has(b.dataset.view)&&!!b.closest('.nav-folder')&&b.parentElement?.classList.contains('folder-items');
- function options(){return folders().filter(f=>container(f)).map(f=>title(f)).filter(Boolean);}
- function config(){
-  if(!db.settings||typeof db.settings!=='object'||Array.isArray(db.settings))db.settings={};
-  if(!db.settings.menuLayout||typeof db.settings.menuLayout!=='object'||Array.isArray(db.settings.menuLayout))db.settings.menuLayout={};
-  const x=db.settings.menuLayout;
-  if(!x.placements||typeof x.placements!=='object'||Array.isArray(x.placements))x.placements={};
-  if(!x.order||typeof x.order!=='object'||Array.isArray(x.order))x.order={};
-  return x;
- }
- function applyLayout(){
-  const c=config(), valid=new Set(options());
-  // Apply only to direct child menu buttons so nested HR-record controls keep their parent behavior.
-  for(const [id,destination] of Object.entries(c.placements)){
-   const b=menuButton(id),f=folderByName(destination);
-   if(!movable(b)||!valid.has(destination)||!f)continue;
-   const target=container(f);if(b.parentElement!==target)target.appendChild(b);
-  }
-  for(const [name,ids] of Object.entries(c.order)){
-   const f=folderByName(name),target=container(f);
-   if(!target||!Array.isArray(ids))continue;
-   const direct=[...target.children].filter(el=>el.matches?.('button.nav[data-view]'));
-   const map=new Map(direct.map(b=>[b.dataset.view,b]));
-   const sorted=[...new Set(ids)].map(id=>map.get(id)).filter(Boolean);
-   // Reorder direct buttons in place, preserve other items and nested submenus.
-   const remaining=direct.filter(b=>!sorted.includes(b));
-   for(const b of [...sorted,...remaining])target.appendChild(b);
-  }
-  // Newly introduced alert center defaults immediately after Data Quality, unless the administrator explicitly moved it.
-  const alert=menuButton('alerts'),quality=menuButton('quality');
-  const userPositioned=Object.prototype.hasOwnProperty.call(c.placements,'alerts')||Object.values(c.order).some(ids=>Array.isArray(ids)&&ids.includes('alerts'));
-  if(alert&&quality&&!userPositioned&&alert.parentElement===quality.parentElement)quality.insertAdjacentElement('afterend',alert);
-  // Recovery menu is never movable and always remains at the bottom of System Management.
-  const system=container(folderByName('시스템 관리'));
-  const admin=menuButton('menuManagement');if(system&&admin&&admin.parentElement===system)system.appendChild(admin);
- }
- function storeOrder(){
-  const c=config();c.order={};
-  for(const f of folders()){
-   const group=title(f),root=container(f);if(!group||!root)continue;
-   c.order[group]=[...root.children].filter(el=>el.matches?.('button.nav[data-view]')).map(b=>b.dataset.view);
-  }
- }
- function decorate(){
-  if(view!=='menuManagement')return;
-  const panel=document.querySelector('#content .panel');if(!panel)return;
-  const intro=panel.querySelector('.hr-mm-intro');
-  if(intro&&!intro.dataset.placementHelp){intro.dataset.placementHelp='1';intro.insertAdjacentText('beforeend','  ·  소속 메뉴를 선택하면 이동하며, ↑/↓ 버튼으로 같은 그룹 내 순서를 조절할 수 있습니다.');}
-  const groupNames=options();
-  for(const row of panel.querySelectorAll('.hr-mm-row')){
-   const checkbox=row.querySelector('[data-mm-item]');if(!checkbox||row.querySelector('.hr-mm-move'))continue;
-   const id=checkbox.dataset.mmItem,b=menuButton(id);
-   if(!movable(b))continue;
-   const current=title(b.closest('.nav-folder'));
-   const controls=document.createElement('div');controls.className='hr-mm-move';
-   const label=document.createElement('label');label.style.cssText='display:flex;gap:5px;align-items:center';
-   const text=document.createElement('span');text.textContent='소속';text.style.fontSize='12px';
-   const select=document.createElement('select');select.dataset.mmMove=id;select.setAttribute('aria-label',b.textContent.trim()+' 소속 메뉴');
-   for(const name of groupNames){const op=document.createElement('option');op.value=name;op.textContent=name;op.selected=name===current;select.appendChild(op);}
-   label.append(text,select);
-   const siblings=[...b.parentElement.children].filter(movable);
-   const idx=siblings.indexOf(b);
-   const up=document.createElement('button');up.type='button';up.textContent='↑';up.title='위로 이동';up.setAttribute('aria-label',b.textContent.trim()+' 위로 이동');up.dataset.mmOrderUp=id;up.disabled=idx<=0;
-   const down=document.createElement('button');down.type='button';down.textContent='↓';down.title='아래로 이동';down.setAttribute('aria-label',b.textContent.trim()+' 아래로 이동');down.dataset.mmOrderDown=id;down.disabled=idx<0||idx>=siblings.length-1;
-   controls.append(label,up,down);
-   row.insertBefore(controls,row.querySelector('label'));
-  }
- }
- function saveChange(action,detail){
-  if(!window.__hrCloudConnected?.()){alert('공동 DB에 로그인한 후 메뉴를 변경해 주세요.');render();return;}
-  storeOrder();commit(action,detail);
- }
- const oldRender=render;
- render=function(){applyLayout();oldRender.apply(this,arguments);decorate();};
- document.addEventListener('change',event=>{
-  const select=event.target.closest('[data-mm-move]');if(!select)return;
-  event.stopImmediatePropagation();
-  if(!window.__hrCloudConnected?.()){alert('공동 DB 로그인 후 변경해 주세요.');render();return;}
-  const id=select.dataset.mmMove,b=menuButton(id),destination=select.value,target=container(folderByName(destination));
-  if(!movable(b)||!target||!options().includes(destination))return;
-  const former=title(b.closest('.nav-folder'));
-  if(former===destination)return;
-  target.appendChild(b);
-  config().placements[id]=destination;
-  saveChange('메뉴 위치 변경',b.textContent.trim()+' · '+former+' → '+destination);
- });
- document.addEventListener('click',event=>{
-  const button=event.target.closest('[data-mm-order-up],[data-mm-order-down]');if(!button)return;
-  event.stopImmediatePropagation();event.preventDefault();
-  if(!window.__hrCloudConnected?.()){alert('공동 DB 로그인 후 변경해 주세요.');return;}
-  const id=button.dataset.mmOrderUp||button.dataset.mmOrderDown,b=menuButton(id);
-  if(!movable(b))return;
-  const siblings=[...b.parentElement.children].filter(movable),index=siblings.indexOf(b);
-  const delta=button.hasAttribute('data-mm-order-up')?-1:1,other=siblings[index+delta];
-  if(!other)return;
-  if(delta<0)other.before(b);else other.after(b);
-  saveChange('메뉴 순서 변경',title(b.closest('.nav-folder'))+' · '+b.textContent.trim()+' '+(delta<0?'위':'아래')+'로 이동');
- },true);
- applyLayout();
- window.__hrMenuPlacementCheck=()=>({groups:folders().map(f=>({name:title(f),views:[...container(f).children].filter(el=>el.matches?.('button.nav[data-view]')).map(b=>b.dataset.view)})),saved:config()});
-})();
-</script>
+
 <script id="hrSeparateContract20261123">
 /* 별도 계약직 기간: employement_type + position exact match excludes conversion and alert cohorts. */
 (function(){
@@ -7259,8 +7145,9 @@ function scan(state){
  const cloud=window.__hrHealthCloud?.()||{connected:!!window.__hrCloudConnected?.(),ready:!!window.__hrMonthCloud?.ready?.()};
  return {at:new Date().toLocaleString('ko-KR'),checks,mismatches,flowDiff,events:events.slice(),stats:{employees:employees.length,active:employees.filter(e=>e.status!=='퇴사').length,history:hist.length,snapshots:snaps.length,menus:menu.length},cloud};
 }
+function cloudLabel(c){return c.conflict?['저장 충돌','bad']:c.hasError?['연결·저장 오류','bad']:!c.connected?['미연결','warn']:c.writing?['저장 중','warn']:c.dirty?['저장 대기','warn']:c.polling?['동기화 중','warn']:c.ready?['연결 정상','ok']:['상태 확인 필요','warn'];}
 function html(r){const good=r.checks.filter(x=>x.status==='정상').length, bad=r.checks.filter(x=>x.status==='오류').length,warn=r.checks.length-good-bad;const tag=s=>`<span class="hr-health-tag ${s==='정상'?'ok':s==='오류'?'bad':'warn'}">${safe(s)}</span>`;
- return `<section class="panel hr-health"><div class="report-head"><div><h2>시스템 상태 점검</h2><p class="hint">현재 불러온 자료를 조회 전용으로 검사합니다. 점검 결과는 공동 DB를 변경하지 않습니다.</p></div><div class="toolbar"><button class="btn primary" id="hrHealthRun">전체 상태 다시 점검</button><button class="btn" id="hrHealthExport">점검 결과 저장</button></div></div><div class="hr-health-grid">${[['정상',good,'ok'],['확인 필요',warn,'warn'],['오류',bad,'bad'],['공동 DB',r.cloud.connected?(r.cloud.ready?'연결 / 대기':'처리 중·확인'):'미연결','']].map(([n,v,c])=>`<div class="hr-health-stat ${c}"><span>${n}</span><strong>${safe(v)}</strong></div>`).join('')}</div><p class="hint">점검 시각 ${safe(r.at)} · 등록 ${r.stats.employees}명 / 현재 ${r.stats.active}명 / 연혁 ${r.stats.history}건 / 월말 ${r.stats.snapshots}건 / 메뉴 ${r.stats.menus}개</p><div class="notice">저장 상태: ${safe(byId('cloudBadge')?.textContent||'확인 불가')} · 이 화면은 실제 저장, 삭제, 복원 또는 프린터 출력까지 자동 실행하는 기능이 아닙니다.</div><div class="tablewrap"><table><thead><tr><th>구분</th><th>점검 항목</th><th>상태</th><th>건수</th><th>점검 기준</th></tr></thead><tbody>${r.checks.map(x=>`<tr><td>${safe(x.group)}</td><td><b>${safe(x.title)}</b></td><td>${tag(x.status)}</td><td>${x.count}</td><td>${safe(x.detail)}</td></tr>`).join('')}</tbody></table></div></section><section class="panel"><h2>월별 인원 차이 상세</h2>${r.mismatches.length?`<div class="tablewrap"><table><thead><tr><th>기준월</th><th>전체 인원</th><th>조직별 합계</th><th>차이(조직-전체)</th></tr></thead><tbody>${r.mismatches.map(x=>`<tr><td>${safe(x.month)}</td><td>${x.total}</td><td>${x.sum}</td><td>${x.sum-x.total}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">발견된 차이 없음</p>'}<p class="hint">실제 조직별 원자료를 확인하기 전에는 차이를 임의로 조정하지 않습니다.</p></section><section class="panel"><h2>실행 오류 기록</h2>${r.events.length?r.events.map(e=>`<p>${safe(e.at)} · ${safe(e.type)}</p>`).join(''):'<p class="hint">이 페이지를 연 이후 감지된 오류가 없습니다.</p>'}<p class="hint">기록에는 오류 종류 및 시각만 포함되며 직원 정보나 오류 원문은 저장하지 않습니다.</p></section>`;
+ return `<section class="panel hr-health"><div class="report-head"><div><h2>시스템 상태 점검</h2><p class="hint">현재 불러온 자료를 조회 전용으로 검사합니다. 점검 결과는 공동 DB를 변경하지 않습니다.</p></div><div class="toolbar"><button class="btn primary" id="hrHealthRun">전체 상태 다시 점검</button><button class="btn" id="hrHealthExport">점검 결과 저장</button></div></div><div class="hr-health-grid">${[['정상',good,'ok'],['확인 필요',warn,'warn'],['오류',bad,'bad'],['공동 DB',cloudLabel(r.cloud)[0],cloudLabel(r.cloud)[1]]].map(([n,v,c])=>`<div class="hr-health-stat ${c}"><span>${n}</span><strong>${safe(v)}</strong></div>`).join('')}</div><p class="hint">점검 시각 ${safe(r.at)} · 등록 ${r.stats.employees}명 / 현재 ${r.stats.active}명 / 연혁 ${r.stats.history}건 / 월말 ${r.stats.snapshots}건 / 메뉴 ${r.stats.menus}개</p><div class="notice">저장 상태: ${safe(byId('cloudBadge')?.textContent||'확인 불가')} · 이 화면은 실제 저장, 삭제, 복원 또는 프린터 출력까지 자동 실행하는 기능이 아닙니다.</div><div class="tablewrap"><table><thead><tr><th>구분</th><th>점검 항목</th><th>상태</th><th>건수</th><th>점검 기준</th></tr></thead><tbody>${r.checks.map(x=>`<tr><td>${safe(x.group)}</td><td><b>${safe(x.title)}</b></td><td>${tag(x.status)}</td><td>${x.count}</td><td>${safe(x.detail)}</td></tr>`).join('')}</tbody></table></div></section><section class="panel"><h2>월별 인원 차이 상세</h2>${r.mismatches.length?`<div class="tablewrap"><table><thead><tr><th>기준월</th><th>전체 인원</th><th>조직별 합계</th><th>차이(조직-전체)</th></tr></thead><tbody>${r.mismatches.map(x=>`<tr><td>${safe(x.month)}</td><td>${x.total}</td><td>${x.sum}</td><td>${x.sum-x.total}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">발견된 차이 없음</p>'}<p class="hint">실제 조직별 원자료를 확인하기 전에는 차이를 임의로 조정하지 않습니다.</p></section><section class="panel"><h2>실행 오류 기록</h2>${r.events.length?r.events.map(e=>`<p>${safe(e.at)} · ${safe(e.type)}</p>`).join(''):'<p class="hint">이 페이지를 연 이후 감지된 오류가 없습니다.</p>'}<p class="hint">기록에는 오류 종류 및 시각만 포함되며 직원 정보나 오류 원문은 저장하지 않습니다.</p></section>`;
 }
 function install(){const navs=document.querySelector('.sidebar .navs'),folder=[...navs.querySelectorAll('.nav-folder')].find(f=>f.querySelector('.folder-head')?.textContent.includes('시스템 관리')),root=folder?.querySelector('.folder-items');if(!root)return;let b=navs.querySelector('[data-view="'+PAGE+'"]');if(!b){b=document.createElement('button');b.type='button';b.className='nav';b.dataset.view=PAGE;b.textContent='시스템 상태 점검';b.addEventListener('click',()=>setView(PAGE));const admin=root.querySelector('[data-view="menuManagement"]');root.insertBefore(b,admin||null);}}
 install();names[PAGE]=['시스템 상태 점검','자료 누락·인원 차이·저장 상태·실행 오류를 조회합니다.'];
@@ -7271,4 +7158,55 @@ document.addEventListener('click',e=>{if(e.target.closest('#hrHealthRun'))render
 window.__hrSystemHealth={scan};
 })();
 </script>
+<style id="hrMenuTreeStyle">
+.hr-custom-group{min-width:0;margin:2px 0}.sidebar .hr-custom-head{padding:8px 9px;color:#c7d8f2;font-size:12px}.hr-custom-items{display:flex;flex-direction:column;padding-left:10px;border-left:1px solid #506789;margin-left:6px}.hr-custom-items[hidden]{display:none!important}.hr-tree-row{display:flex;align-items:center;gap:7px;padding:7px 8px;border-bottom:1px solid #e8edf4;flex-wrap:wrap}.hr-tree-row>span:first-child{flex:1;min-width:140px}.hr-tree-row select{font-size:12px;padding:6px;max-width:230px}.hr-tree-root{margin:12px 0;border:1px solid #dce4ef;border-radius:8px;overflow:hidden}.hr-tree-title{background:#f1f5fa;padding:10px;font-weight:700}.hr-tree-children{margin-left:15px;border-left:1px solid #dbe4ef}.hr-tree-row .btn{padding:5px 8px;font-size:12px}.hr-tree-row .btn:disabled{opacity:.35;cursor:not-allowed}.hr-tree-folder{background:#f8faff}.hr-tree-form{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:12px 0}.hr-tree-form label{display:flex;flex-direction:column;gap:5px;font-size:12px}.hr-tree-form input,.hr-tree-form select{max-width:260px}
+</style>
+<script id="hrMenuTreeV2">
+(function(){
+'use strict';
+const navs=document.querySelector('.sidebar .navs');if(!navs)return;
+const locked=new Set(['dashboard','menuManagement','cloud','systemHealth']);
+const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const roots=new Map([...navs.querySelectorAll(':scope > .nav-folder')].map(f=>[f.querySelector(':scope > .folder-head').textContent.trim().replace(/^▣\s*/,'').replace(/\s*▸\s*$/,'').trim(),f]));
+const rootItems=f=>f.querySelector(':scope > .folder-items');
+const buttons=new Map(), defaults=new Map();
+for(const [name,f] of roots)for(const b of rootItems(f).querySelectorAll(':scope > button.nav[data-view]'))if(!locked.has(b.dataset.view)){buttons.set(b.dataset.view,b);defaults.set(b.dataset.view,name);}
+const nodes=new Map();const opened=new Set();
+function cfg(write=false){const x=db.settings?.menuLayout; if(!write)return x&&typeof x==='object'&&!Array.isArray(x)?x:{};db.settings??={};if(!x||typeof x!=='object'||Array.isArray(x))db.settings.menuLayout={};const c=db.settings.menuLayout;for(const k of ['placements','order'])if(!c[k]||typeof c[k]!=='object'||Array.isArray(c[k]))c[k]={};if(!Array.isArray(c.folders))c.folders=[];return c;}
+function folders(){const c=cfg(),out=new Map();const list=Array.isArray(c.folders)?c.folders:[];for(const f of list)if(f&&typeof f.id==='string'&&/^hf_[a-z0-9_]+$/.test(f.id)&&typeof f.name==='string'&&f.name.trim()&&roots.has(f.parent)&&!out.has(f.id))out.set(f.id,{...f,depth:1});for(const f of list)if(f&&typeof f.id==='string'&&/^hf_[a-z0-9_]+$/.test(f.id)&&typeof f.name==='string'&&f.name.trim()&&out.get(f.parent)?.depth===1&&!out.has(f.id))out.set(f.id,{...f,depth:2});return out;}
+function target(id){return roots.has(id)?rootItems(roots.get(id)):nodes.get(id)?.querySelector(':scope > .hr-custom-items');}
+function path(id,fs=folders()){const f=fs.get(id);return f?path(f.parent,fs)+' / '+f.name:id;}
+function place(id,fs){const p=cfg().placements?.[id];return roots.has(p)||fs.has(p)?p:defaults.get(id);}
+function key(el){return el.dataset.hrFolder||el.dataset.view;}
+function direct(id){return [...(target(id)?.children||[])].filter(e=>e.dataset.hrFolder||buttons.get(e.dataset.view)===e);}
+function apply(){const fs=folders();
+ // Preserve the original leaf buttons, including their event listeners.
+ for(const [id,b] of buttons){const p=place(id,fs);const t=target(p);if(t&&b.parentElement!==t)b&&t.appendChild(b);else if(!t)rootItems(roots.get(defaults.get(id))).appendChild(b);}
+ for(const [id,n] of nodes)if(!fs.has(id)){n.remove();nodes.delete(id);opened.delete(id);}
+ for(const [id,f] of fs){let n=nodes.get(id);if(!n){n=document.createElement('div');n.className='hr-custom-group';n.dataset.hrFolder=id;const h=document.createElement('button');h.type='button';h.className='folder-head hr-custom-head';const label=document.createElement('span');const chevron=document.createElement('span');chevron.className='folder-chevron';chevron.textContent='▸';h.append(label,chevron);const inner=document.createElement('div');inner.className='hr-custom-items';n.append(h,inner);h.onclick=()=>{if(opened.has(id))opened.delete(id);else opened.add(id);inner.hidden=!opened.has(id);h.setAttribute('aria-expanded',String(!inner.hidden));};nodes.set(id,n);}
+ n.firstElementChild.firstElementChild.textContent=f.name;n.lastElementChild.hidden=!opened.has(id);n.firstElementChild.setAttribute('aria-expanded',String(opened.has(id)));const t=target(f.parent);if(t&&n.parentElement!==t)t.appendChild(n);}
+ for(const [id,b] of buttons){const t=target(place(id,fs));if(t&&b.parentElement!==t)t.appendChild(b);}
+ for(const id of [...roots.keys(),...fs.keys()]){const t=target(id);if(!t)continue;const list=direct(id),map=new Map(list.map(e=>[key(e),e]));const order=Array.isArray(cfg().order?.[id])?cfg().order[id]:[];const sorted=[...new Set(order)].map(k=>map.get(k)).filter(Boolean);for(const e of [...sorted,...list.filter(e=>!sorted.includes(e))])t.appendChild(e);}
+ const system=target('시스템 관리'),admin=navs.querySelector('[data-view="menuManagement"]');if(system&&admin&&admin.parentElement===system)system.appendChild(admin);
+}
+function store(){const c=cfg(true);for(const id of [...roots.keys(),...folders().keys()])c.order[id]=direct(id).map(key);}
+function authorized(){if(window.__hrCloudConnected?.())return true;alert('공동 DB 로그인 후 변경해 주세요.');return false;}
+function saveChange(action,detail){apply();store();commit(action,detail);}
+function options(selected,parentsOnly=false){const fs=folders();return [...roots.keys(),...fs.keys()].filter(k=>!parentsOnly||!fs.has(k)||fs.get(k).depth===1).map(k=>`<option value="${safe(k)}" ${k===selected?'selected':''}>${safe(path(k,fs))}</option>`).join('');}
+function renderTree(){const fs=folders();const row=(el,parent,i,arr)=>{const id=key(el),f=fs.get(id),label=f?f.name:el.textContent.trim();return `<div class="hr-tree-row ${f?'hr-tree-folder':''}"><span>${f?'▣ ':''}${safe(label)}${f?` <small class="muted">(${f.depth+1}단계)</small>`:''}</span>${f?`<button class="btn" data-ht-rename="${safe(id)}">이름 변경</button><button class="btn" data-ht-delete="${safe(id)}">삭제</button>`:`<select aria-label="${safe(label)} 소속 메뉴" data-ht-move="${safe(id)}">${options(parent)}</select>`}<button class="btn" data-ht-up="${safe(id)}" data-ht-parent="${safe(parent)}" ${i===0?'disabled':''}>↑</button><button class="btn" data-ht-down="${safe(id)}" data-ht-parent="${safe(parent)}" ${i===arr.length-1?'disabled':''}>↓</button></div>${f?`<div class="hr-tree-children">${rows(id)||'<p class="hint" style="padding:5px 10px">소속 메뉴 없음</p>'}</div>`:''}`;};const rows=id=>direct(id).map((e,i,a)=>row(e,id,i,a)).join('');
+ return `<section class="panel" id="hrMenuTree"><h2>메뉴 계층 및 순서 관리</h2><p class="hint">대메뉴 아래 그룹과 그 하위 그룹을 추가하고, 기존 기능 메뉴를 원하는 위치에 배치합니다. 그룹은 분류용이며 새 업무 기능을 생성하지 않습니다. 보호 메뉴와 기존 기록카드 일괄등록 하위 항목은 이동하지 않습니다.</p><div class="hr-tree-form"><label>상위 메뉴<select id="htParent">${options('',true)}</select></label><label>새 하위메뉴 이름<input id="htName" maxlength="40" placeholder="예: 인사기록 관리"></label><button class="btn primary" id="htAdd">+ 하위메뉴 추가</button></div>${[...roots.keys()].map(k=>`<div class="hr-tree-root"><div class="hr-tree-title">${safe(k)}</div>${rows(k)}</div>`).join('')}</section>`;}
+function decorate(){if(view!=='menuManagement'||!window.__hrCloudConnected?.())return;const content=document.getElementById('content');if(!content||content.querySelector('#hrMenuTree'))return;content.insertAdjacentHTML('afterbegin',renderTree());}
+const oldRender=render;render=function(){apply();const r=oldRender.apply(this,arguments);const fs=folders();for(const [id,n] of nodes){const f=fs.get(id);if(!f)continue;const root=roots.get(path(id,fs).split(' / ')[0]);if(root&&db.settings?.menuVisibility?.['group:'+path(id,fs).split(' / ')[0]]!==false)root.hidden=false;}
+ decorate();return r;};
+// Expose active leaf ancestors when following a link or restoring a view.
+navs.addEventListener('click',e=>{const b=e.target.closest('button.nav[data-view]');if(!b)return;for(let n=b.closest('.hr-custom-group');n;n=n.parentElement.closest('.hr-custom-group')){opened.add(n.dataset.hrFolder);n.lastElementChild.hidden=false;n.firstElementChild.setAttribute('aria-expanded','true');}});
+document.addEventListener('change',e=>{const el=e.target.closest('[data-ht-move]');if(!el||!authorized())return;const id=el.dataset.htMove,t=target(el.value);if(!buttons.has(id)||!t)return;cfg(true).placements[id]=el.value;t.appendChild(buttons.get(id));store();saveChange('메뉴 위치 변경',buttons.get(id).textContent.trim()+' → '+path(el.value));});
+document.addEventListener('click',e=>{const b=e.target.closest('#htAdd,[data-ht-up],[data-ht-down],[data-ht-delete],[data-ht-rename]');if(!b||!authorized())return;e.preventDefault();const fs=folders();if(b.id==='htAdd'){const parent=document.getElementById('htParent').value,name=document.getElementById('htName').value.trim();if(!name)return alert('하위메뉴 이름을 입력해 주세요.');if(!roots.has(parent)&&fs.get(parent)?.depth!==1)return alert('하위 그룹은 두 단계까지만 추가할 수 있습니다.');if([...fs.values()].some(f=>f.parent===parent&&f.name===name))return alert('같은 이름의 하위메뉴가 있습니다.');const id='hf_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8);cfg(true).folders.push({id,name,parent});opened.add(id);saveChange('하위메뉴 추가',path(parent)+' / '+name);return;}
+ const id=b.dataset.htDelete||b.dataset.htRename;if(id){const f=fs.get(id);if(!f)return;if(b.dataset.htRename){const name=prompt('하위메뉴 이름',f.name)?.trim();if(!name||name===f.name)return;if(name.length>40||[...fs.values()].some(g=>g.id!==id&&g.parent===f.parent&&g.name===name))return alert('이름 길이 또는 중복을 확인하세요.');cfg(true).folders.find(g=>g.id===id).name=name;saveChange('하위메뉴 이름 변경',f.name+' → '+name);return;}
+ if(direct(id).length)return alert('소속 메뉴와 하위 그룹을 먼저 다른 위치로 이동하거나 삭제해 주세요.');if(!confirm('빈 하위메뉴를 삭제할까요?'))return;const c=cfg(true);c.folders=c.folders.filter(g=>g.id!==id);delete c.order[id];for(const k of Object.keys(c.placements))if(c.placements[k]===id)delete c.placements[k];saveChange('하위메뉴 삭제',f.name);return;}
+ const parent=b.dataset.htParent,items=direct(parent),i=items.findIndex(el=>key(el)===(b.dataset.htUp||b.dataset.htDown)),other=items[i+(b.dataset.htUp?-1:1)];if(i<0||!other)return;if(b.dataset.htUp)other.before(items[i]);else other.after(items[i]);store();saveChange('메뉴 순서 변경',path(parent));});
+apply();window.__hrMenuPlacementCheck=()=>({groups:[...roots.keys(),...folders().keys()].map(id=>({name:path(id),views:direct(id).map(key)})),saved:cfg()});
+})();
+</script>
+
 </body></html>
