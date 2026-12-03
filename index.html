@@ -7252,4 +7252,49 @@ apply();window.__hrMenuPlacementCheck=()=>({groups:[...roots.keys(),...folders()
 </script>
 
 <style id="hrContractStyle">.hr-contract-editor{border:1px solid #dce5ef;border-radius:10px;padding:14px;margin:14px 0}.hr-contract-editor h3{margin:0 0 8px}.hr-contract-editor input{max-width:100%}.hr-contract-viewer{position:fixed;inset:0;z-index:210000;background:#14213bbd;display:flex;align-items:center;justify-content:center;padding:12px}.hr-contract-window{background:white;border-radius:12px;padding:16px;width:min(1100px,100%);height:94vh;display:flex;flex-direction:column;min-height:0}.hr-contract-body{flex:1;min-height:0;overflow:auto;text-align:center;background:#f3f6fa;padding:8px}.hr-contract-body iframe{width:100%;height:100%;border:0}.hr-contract-body img{max-width:100%;height:auto;object-fit:contain}@media print{.hr-contract-viewer,.hr-contract-editor,#hrCardContract{display:none!important}}</style>
+<script id="hrExitCancel">
+(function(){
+'use strict';
+const same=(a,b)=>String(a)===String(b);
+const find=id=>(db.employees||[]).find(e=>same(e.id,id));
+const departure=e=>String(e.exit_date||e.retirement_date||exitDate(e)||'').slice(0,10);
+const priorExitDate=exitDate;
+exitDate=function(e){if(e?.status!=='퇴사'&&e?.hr_exit_cancellations?.length)return '';return priorExitDate(e);};
+function addButtons(){
+ if(view!=='exits'||!window.__hrCloudConnected?.())return;
+ for(const table of document.querySelectorAll('#content table')){
+  const headers=[...table.querySelectorAll('thead th')].map(x=>x.textContent.trim());
+  if(!headers.includes('퇴사일')||!headers.includes('사번')||headers.includes('퇴사 취소'))continue;
+  const rows=[...table.querySelectorAll('tbody tr')];
+  const candidates=rows.map(row=>({row,e:find(row.querySelector('[data-employee-detail]')?.dataset.employeeDetail??row.querySelector('[data-employee-edit]')?.dataset.employeeEdit??'')}));
+  if(!candidates.some(({e})=>e?.status==='퇴사'))continue;
+  const th=document.createElement('th');th.textContent='퇴사 취소';table.querySelector('thead tr').append(th);
+  for(const {row,e} of candidates){const td=document.createElement('td');if(e?.status==='퇴사'){const b=document.createElement('button');b.type='button';b.className='btn tiny danger';b.dataset.hrCancelExit=String(e.id);b.textContent='퇴사 취소';td.append(b);}row.append(td);}
+ }
+}
+const oldRender=render;render=function(){const result=oldRender.apply(this,arguments);addButtons();return result;};
+function open(id){
+ const e=find(id);if(!e||e.status!=='퇴사')return;
+ const date=departure(e);const historical=date.slice(0,7)<today().slice(0,7);
+ modal('퇴사 취소',`<div class="notice"><b>${esc(e.name)} (${esc(e.employee_no)})</b> · ${esc(e.department||'')}<br>기존 퇴사일: ${esc(date||'미기록')}<br>재직 상태로 복원하고 해당 퇴사 기록 및 예정 정보를 정정합니다.</div>${historical?'<p class="notice">과거 월말 확정 자료는 자동 변경하지 않습니다. 해당 월의 인원 및 퇴사 집계는 별도 확인이 필요합니다.</p>':''}<label style="display:block;font-weight:700">퇴사 취소 사유 <span style="color:#b91c1c">*</span><textarea id="hrCancelExitReason" required maxlength="500" rows="4" style="display:block;width:100%;margin-top:8px" placeholder="예: 퇴사 철회, 등록 오류"></textarea></label><div class="modalactions"><button type="button" class="btn" id="hrCancelExitClose">닫기</button><button type="button" class="btn primary" id="hrCancelExitConfirm">퇴사 취소 확정</button></div>`);
+ document.getElementById('hrCancelExitClose').onclick=()=>closeModal();
+ document.getElementById('hrCancelExitConfirm').onclick=()=>{
+  const input=document.getElementById('hrCancelExitReason'),reason=input.value.trim();if(!reason){alert('퇴사 취소 사유를 입력하세요.');input.focus();return;}
+  if(!window.__hrCloudConnected?.()||!window.__hrMonthCloud?.ready?.())return alert('공동 DB 저장 또는 동기화 완료 후 다시 시도하세요.');
+  const current=find(id);if(!current||current.status!=='퇴사'||departure(current)!==date)return alert('직원 정보가 변경되었습니다. 다시 조회해 주세요.');
+  if(current.next_employee_id)return alert('재입사 연계 직원은 중복 재직 방지를 위해 별도 확인이 필요합니다.');
+  if(!confirm('퇴사 처리를 취소하고 재직 상태로 복원하시겠습니까?'))return;
+  const matches=(db.history||[]).filter(h=>same(h.employee_id,current.id)&&(h.event_type==='퇴사'||h.title==='퇴사')&&String(h.event_date||'').slice(0,10)===date);
+  const archive={date:today(),recorded_at:new Date().toISOString(),reason,previous_exit_date:date,previous_exit_reason:current.exit_reason||'',previous_schedule:current.scheduled_exit_date||'',previous_schedule_reason:current.scheduled_exit_reason||'',history:structuredClone(matches)};
+  current.hr_exit_cancellations??=[];current.hr_exit_cancellations.push(archive);
+  current.status='재직';for(const k of ['exit_date','exit_reason','retirement_date','scheduled_exit_date','scheduled_exit_reason'])delete current[k];
+  db.history=(db.history||[]).filter(h=>!matches.includes(h));
+  db.history.unshift({employee_id:current.id,event_date:today(),event_type:'퇴사취소',title:'퇴사 취소',description:reason,department:current.department,grade:current.grade});
+  closeModal();commit('퇴사 취소',`${current.employee_no||''} ${current.name||''} / ${reason}`);
+ };
+}
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-hr-cancel-exit]');if(b){ev.preventDefault();open(b.dataset.hrCancelExit);}});
+addButtons();
+})();
+</script>
 </body></html>
