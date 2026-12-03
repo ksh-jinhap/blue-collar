@@ -352,6 +352,19 @@ window.__hrPhotoStorage={
  },
  ready(){return Boolean(session?.access_token&&rev!==null);}
 };
+// Private employee contract storage; never embed scanned files in shared JSON.
+const CONTRACT_BUCKET='hr-employee-contracts';
+function contractPath(id){const key=String(id??'');if(!/^\d{1,20}$/.test(key))throw Error('직원 식별값이 유효하지 않습니다.');return 'employees/'+key+'/contract';}
+async function contractRequest(id,method='GET',file=null){
+ if(!session?.access_token||rev===null)throw Error('공동 DB 로그인 후 이용할 수 있습니다.');
+ const path=contractPath(id),base=cfg.url+'/storage/v1/object/';
+ const url=method==='GET'?base+'authenticated/'+CONTRACT_BUCKET+'/'+path:method==='DELETE'?base+CONTRACT_BUCKET:base+CONTRACT_BUCKET+'/'+path;
+ const extra=method==='POST'?{'Content-Type':file.type,'x-upsert':'true','cache-control':'no-cache'}:method==='DELETE'?{'Content-Type':'application/json'}:{};
+ const res=await fetch(url,{method,headers:headers(extra),cache:'no-store',...(method==='POST'?{body:file}:method==='DELETE'?{body:JSON.stringify({prefixes:[path]})}:{})});
+ if(!res.ok){let detail={};try{detail=await res.json()}catch(_){};if(method==='GET'&&(String(detail.statusCode)==='404'||res.status===404)&&(detail.code==='NoSuchKey'||detail.error==='not_found'||detail.message==='Object not found'))return null;throw Error('근로계약서 저장소 요청 실패 (HTTP '+res.status+'). 저장소 설정 및 접근 권한을 확인해 주세요.');}
+ return method==='GET'?res.blob():true;
+}
+window.__hrContractStorage={load:id=>contractRequest(id),upload:(id,file)=>contractRequest(id,'POST',file),remove:id=>contractRequest(id,'DELETE'),ready:()=>Boolean(session?.access_token&&rev!==null)};
 function panel(){
  return `<div class="panel" style="padding:20px;margin-bottom:20px"><h2 style="margin-top:0">3인 공유 연결 설정</h2>
  <div class="notice">GitHub Pages만으로는 직원 데이터가 공유되지 않습니다. 승인된 계정과 접근 제한된 DB를 설정한 후 로그인해야 3명에게 변경 내용이 반영됩니다. GitHub 저장소에는 초기 직원 데이터·백업 파일을 올리지 마세요.</div>
@@ -3649,7 +3662,24 @@ window.saveRetirementContractConversion=function(id){
   return `<section class="hr-record-section ${sectionClasses[title]||''}${rows.length?'':' hr-record-no-data'}"><h3>${safe(title)}</h3><table>${colgroup}<thead><tr>${cols.map(c=>'<th>'+safe(c)+'</th>').join('')}</tr></thead><tbody>${rows.length?rows.map(row=>'<tr>'+row.map(v=>'<td>'+show(v)+'</td>').join('')+'</tr>').join(''):`<tr><td colspan="${cols.length}" class="hr-record-empty">내역 없음</td></tr>`}</tbody></table></section>`;
  }
  function overlay(){let root=document.getElementById('hrRecordOverlay');if(root)return root;root=document.createElement('div');root.id='hrRecordOverlay';root.className='hr-record-overlay';root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','인사기록카드');document.body.append(root);return root;}
- function close(){const root=document.getElementById('hrRecordOverlay');if(root)root.remove();if(photoUrl){URL.revokeObjectURL(photoUrl);photoUrl=null;}currentId=null;}
+ function close(){closeContractViewer();const root=document.getElementById('hrRecordOverlay');if(root)root.remove();if(photoUrl){URL.revokeObjectURL(photoUrl);photoUrl=null;}currentId=null;}
+ let contractViewer=null,contractUrl=null;
+ function closeContractViewer(){if(contractViewer){contractViewer.remove();contractViewer=null;}if(contractUrl){URL.revokeObjectURL(contractUrl);contractUrl=null;}}
+ async function contractType(blob){const a=new Uint8Array(await blob.slice(0,8).arrayBuffer());if(a.length>=5&&String.fromCharCode(...a.slice(0,5))==='%PDF-')return 'application/pdf';if(a[0]===255&&a[1]===216&&a[2]===255)return 'image/jpeg';if(a.length===8&&[137,80,78,71,13,10,26,10].every((v,i)=>a[i]===v))return 'image/png';throw Error('PDF, JPG, PNG 스캔파일만 지원합니다.');}
+ async function viewContract(id){
+  closeContractViewer();const root=document.getElementById('hrRecordOverlay');if(!root)return;
+  const dlg=document.createElement('div');dlg.className='hr-contract-viewer no-print';dlg.setAttribute('role','dialog');dlg.setAttribute('aria-modal','true');dlg.setAttribute('aria-label','근로계약서');dlg.innerHTML='<div class="hr-contract-window"><div class="hr-record-actions"><b>근로계약서</b><button type="button" class="btn" data-contract-close>닫기</button></div><div class="hr-contract-body" role="status">파일을 불러오는 중입니다.</div></div>';root.append(dlg);contractViewer=dlg;dlg.querySelector('[data-contract-close]').onclick=closeContractViewer;dlg.querySelector('button').focus();
+  try{const blob=await window.__hrContractStorage.load(id);if(contractViewer!==dlg||!dlg.isConnected)return;const body=dlg.querySelector('.hr-contract-body');if(!blob){body.textContent='등록된 근로계약서가 없습니다. 기록카드 추가항목 수정에서 등록할 수 있습니다.';return;}const type=await contractType(blob);if(contractViewer!==dlg||!dlg.isConnected)return;contractUrl=URL.createObjectURL(new Blob([blob],{type}));body.textContent='';const media=document.createElement(type==='application/pdf'?'iframe':'img');media.title='근로계약서 스캔파일';media.alt='근로계약서 스캔파일';media.src=contractUrl;body.append(media);const a=document.createElement('a');a.href=contractUrl;a.download='근로계약서.'+({'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[type]);a.textContent='파일 내려받기';a.className='btn';dlg.querySelector('.hr-record-actions').prepend(a);
+  }catch(err){if(contractViewer===dlg&&dlg.isConnected)dlg.querySelector('.hr-contract-body').textContent=err.message||'파일 조회 실패';}
+ }
+ function mountContractEditor(root,e){
+  const box=document.createElement('section');box.className='hr-record-edit-section hr-contract-editor no-print';box.innerHTML='<h3>근로계약서 (선택사항)</h3><p class="hint">PDF, JPG, PNG · 최대 20MB · 직원당 파일 1개. 여러 페이지는 PDF 한 파일로 등록하세요. 파일 저장/교체/삭제는 아래 버튼에서 별도로 반영됩니다.</p><div class="toolbar"><input type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" aria-label="근로계약서 파일 선택"><button type="button" class="btn primary" data-contract-upload>파일 저장 / 교체</button><button type="button" class="btn" data-contract-view>등록 파일 보기</button><button type="button" class="btn danger" data-contract-remove>파일 삭제</button></div><div role="status" class="hint" data-contract-status>파일 등록은 선택사항입니다.</div>';root.querySelector('#hrRecordListEditor').before(box);
+  const input=box.querySelector('input'),status=box.querySelector('[data-contract-status]');let busy=false;
+  const run=async fn=>{if(busy)return;busy=true;for(const b of box.querySelectorAll('button,input'))b.disabled=true;try{await fn();}catch(err){status.textContent=err.message||'파일 처리 실패';}finally{busy=false;for(const b of box.querySelectorAll('button,input'))b.disabled=false;}};
+  box.querySelector('[data-contract-view]').onclick=()=>viewContract(e.id);
+  box.querySelector('[data-contract-upload]').onclick=()=>run(async()=>{const file=input.files?.[0];if(!file)throw Error('등록할 파일을 선택해 주세요.');if(!file.size||file.size>20*1024*1024)throw Error('파일 크기는 20MB 이하여야 합니다.');const type=await contractType(file);if(!confirm('근로계약서를 저장하시겠습니까? 기존 파일이 있으면 교체됩니다.'))return;status.textContent='파일 저장 중…';await window.__hrContractStorage.upload(e.id,new Blob([file],{type}));input.value='';status.textContent='근로계약서 저장 완료';});
+  box.querySelector('[data-contract-remove]').onclick=()=>run(async()=>{if(!confirm('등록된 근로계약서를 삭제하시겠습니까?'))return;status.textContent='파일 삭제 중…';await window.__hrContractStorage.remove(e.id);status.textContent='근로계약서 삭제 요청 완료';});
+ }
  function renderCard(e){const x=extraOf(e),root=overlay();root.dataset.mode='view';
   const evt=(db.history||[]).filter(h=>String(h.employee_id)===String(e.id)).slice().sort((a,b)=>String(b.event_date||'').localeCompare(String(a.event_date||'')));
   const periods=window.hrEmployeeLeavePeriods?window.hrEmployeeLeavePeriods(e):[];
@@ -3693,9 +3723,10 @@ window.saveRetirementContractConversion=function(id){
     <div class="hr-record-right">${appointmentTable}</div>
    </div>
    <footer>출력일: ${new Date().toLocaleDateString('ko-KR')}</footer></div>`;
-  root.innerHTML=`<div class="hr-record-window"><div class="hr-record-actions no-print"><b>${show(e.name)} · 인사기록카드</b><div><button class="btn" type="button" id="hrCardEdit">기록카드 추가항목 수정</button><button class="btn primary" type="button" id="hrCardPrint">가로 인쇄 / PDF</button><button class="btn" type="button" id="hrCardClose">닫기</button></div></div>${content}</div>`;
+  root.innerHTML=`<div class="hr-record-window"><div class="hr-record-actions no-print"><b>${show(e.name)} · 인사기록카드</b><div><button class="btn" type="button" id="hrCardEdit">기록카드 추가항목 수정</button><button class="btn" type="button" id="hrCardContract">근로계약서</button><button class="btn primary" type="button" id="hrCardPrint">가로 인쇄 / PDF</button><button class="btn" type="button" id="hrCardClose">닫기</button></div></div>${content}</div>`;
   window.__hrFitEducationCells?.();
   root.querySelector('#hrCardClose').onclick=close;
+  root.querySelector('#hrCardContract').onclick=()=>viewContract(e.id);
   root.querySelector('#hrCardEdit').onclick=()=>editCard(e.id);
   root.querySelector('#hrCardPrint').onclick=()=>printCardPage();
   root.addEventListener('click',evt=>{if(evt.target===root)close()},{once:true});
@@ -3795,6 +3826,7 @@ window.saveRetirementContractConversion=function(id){
    label.innerHTML=`직급 연차 (수동 설정)<input type="number" min="1" max="60" step="1" data-t-grade-override placeholder="비우면 자동 계산" value="${safe(manual)}"><small style="font-size:11px;font-weight:400;line-height:1.4;color:#64748b">현재 ${safe(e.grade)} · 표시 연차: ${info?.years?info.years+'년차':'확인 필요'} (${safe(info?.source||'')}). 수동 입력한 연차도 매년 1년씩 자동 증가합니다. 비우면 자동 계산합니다.</small>`;
    grid.appendChild(label);
   }
+  mountContractEditor(root,e);
   const listContainer=root.querySelector('#hrRecordListEditor');
   for(const item of lists){const box=document.createElement('section');box.className='hr-record-edit-section';box.dataset.list=item.key;
    box.innerHTML=`<div class="hr-record-edit-head"><h3>${safe(item.title)}</h3><button type="button" class="btn tiny" data-add-list="${safe(item.key)}">+ 행 추가</button></div><div class="hr-record-edit-rows"></div>`;listContainer.append(box);
@@ -3899,7 +3931,8 @@ window.saveRetirementContractConversion=function(id){
     .hr-print-one-line{display:inline-block!important;white-space:nowrap!important;max-width:none;transform-origin:left center;vertical-align:middle;font-size:inherit;line-height:inherit;color:inherit;overflow:visible!important}.hr-record-item .hr-print-one-line{font-size:inherit;color:inherit}
     footer{margin:.5em 0 0;padding:0;align-self:stretch}
     @media screen{html{background:#e5e7eb}body{margin:0 auto;position:relative}.print-controls{position:fixed;right:12px;bottom:12px;background:white;border:1px solid #cbd5e1;padding:10px;z-index:10;box-shadow:0 2px 8px #0002}.print-controls button{padding:8px 15px;cursor:pointer}}
-   </style></head><body></body></html>`);doc.close();
+   </style></head><body><style id="hrContractStyle">.hr-contract-editor{border:1px solid #dce5ef;border-radius:10px;padding:14px;margin:14px 0}.hr-contract-editor h3{margin:0 0 8px}.hr-contract-editor input{max-width:100%}.hr-contract-viewer{position:fixed;inset:0;z-index:210000;background:#14213bbd;display:flex;align-items:center;justify-content:center;padding:12px}.hr-contract-window{background:white;border-radius:12px;padding:16px;width:min(1100px,100%);height:94vh;display:flex;flex-direction:column;min-height:0}.hr-contract-body{flex:1;min-height:0;overflow:auto;text-align:center;background:#f3f6fa;padding:8px}.hr-contract-body iframe{width:100%;height:100%;border:0}.hr-contract-body img{max-width:100%;height:auto;object-fit:contain}@media print{.hr-contract-viewer,.hr-contract-editor,#hrCardContract{display:none!important}}</style>
+</body></html>`);doc.close();
    const sheet=doc.importNode(source,true);sheet.removeAttribute('style');
    sheet.querySelectorAll('.hr-education-fit').forEach(span=>span.replaceWith(doc.createTextNode(span.textContent)));
    doc.body.append(sheet);
@@ -3927,7 +3960,7 @@ window.saveRetirementContractConversion=function(id){
  document.addEventListener('click',function(event){const btn=event.target.closest?.('[data-employee-detail]');if(!btn)return;
   event.preventDefault();event.stopImmediatePropagation();window.__hrRecordCardOpen(btn.getAttribute('data-employee-detail'));
  },true);
- document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.getElementById('hrRecordOverlay'))close()});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.getElementById('hrRecordOverlay')){if(contractViewer)closeContractViewer();else close()}});
 })();
 
 </script>
@@ -7218,4 +7251,5 @@ apply();window.__hrMenuPlacementCheck=()=>({groups:[...roots.keys(),...folders()
 })();
 </script>
 
+<style id="hrContractStyle">.hr-contract-editor{border:1px solid #dce5ef;border-radius:10px;padding:14px;margin:14px 0}.hr-contract-editor h3{margin:0 0 8px}.hr-contract-editor input{max-width:100%}.hr-contract-viewer{position:fixed;inset:0;z-index:210000;background:#14213bbd;display:flex;align-items:center;justify-content:center;padding:12px}.hr-contract-window{background:white;border-radius:12px;padding:16px;width:min(1100px,100%);height:94vh;display:flex;flex-direction:column;min-height:0}.hr-contract-body{flex:1;min-height:0;overflow:auto;text-align:center;background:#f3f6fa;padding:8px}.hr-contract-body iframe{width:100%;height:100%;border:0}.hr-contract-body img{max-width:100%;height:auto;object-fit:contain}@media print{.hr-contract-viewer,.hr-contract-editor,#hrCardContract{display:none!important}}</style>
 </body></html>
