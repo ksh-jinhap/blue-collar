@@ -7261,23 +7261,24 @@ const departure=e=>String(e.exit_date||e.retirement_date||exitDate(e)||'').slice
 const priorExitDate=exitDate;
 exitDate=function(e){if(e?.status!=='퇴사'&&e?.hr_exit_cancellations?.length)return '';return priorExitDate(e);};
 function addButtons(){
- if(view!=='exits'||!window.__hrCloudConnected?.())return;
+ if(view!=='exits')return;
  const root=document.getElementById('content');if(!root)return;
  for(const table of root.querySelectorAll('table')){
   const headers=[...table.querySelectorAll('thead th')].map(x=>x.textContent.trim());
-  if(!headers.includes('퇴사일')||!headers.includes('사번')||headers.includes('퇴사 취소'))continue;
-  const rows=[...table.querySelectorAll('tbody tr[data-hr-exit-roster-id]')];
-  if(!rows.length)continue;
-  const candidates=rows.map(row=>({row,e:find(row.dataset.hrExitRosterId)}));
-  const th=document.createElement('th');th.textContent='퇴사 취소';table.querySelector('thead tr').append(th);
-  for(const {row,e} of candidates){const td=document.createElement('td');
-   if(e?.status==='퇴사'&&departure(e)===row.dataset.hrExitRosterDate){const b=document.createElement('button');b.type='button';b.className='btn tiny danger';b.dataset.hrCancelExit=String(e.id);b.textContent='퇴사 취소';td.append(b);}
-   else{td.textContent='—';td.title='현재 직원 명부의 실제 퇴사 기록과 일치하는 경우에만 취소할 수 있습니다.';}
-   row.append(td);
+  const dateIndex=headers.indexOf('퇴사일');
+  if(dateIndex<0||!headers.includes('사번')||!headers.includes('월말 확인'))continue;
+  for(const row of table.querySelectorAll('tbody tr')){
+   const anchor=row.querySelector('[data-hr-exit-inspect]');if(!anchor)continue;
+   const e=find(anchor.dataset.hrExitInspect), date=String(row.cells[dateIndex]?.textContent||'').trim();
+   if(!e||e.status!=='퇴사'||departure(e)!==date||!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
+   if(row.querySelector('[data-hr-cancel-exit]'))continue;
+   const button=document.createElement('button');button.type='button';button.className='btn tiny danger';button.style.marginLeft='6px';button.dataset.hrCancelExit=String(e.id);button.textContent='퇴사 취소';anchor.insertAdjacentElement('afterend',button);
   }
  }
 }
 const oldRender=render;render=function(){const result=oldRender.apply(this,arguments);addButtons();return result;};
+const rosterRoot=document.getElementById('content');
+if(rosterRoot)new MutationObserver(addButtons).observe(rosterRoot,{childList:true,subtree:true});
 function open(id){
  const e=find(id);if(!e||e.status!=='퇴사')return;
  const date=departure(e);const historical=date.slice(0,7)<today().slice(0,7);
