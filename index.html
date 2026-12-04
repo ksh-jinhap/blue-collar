@@ -7257,9 +7257,7 @@ apply();window.__hrMenuPlacementCheck=()=>({groups:[...roots.keys(),...folders()
 'use strict';
 const same=(a,b)=>String(a)===String(b);
 const find=id=>(db.employees||[]).find(e=>same(e.id,id));
-const departure=e=>String(e.exit_date||e.retirement_date||exitDate(e)||'').slice(0,10);
-const priorExitDate=exitDate;
-exitDate=function(e){if(e?.status!=='퇴사'&&e?.hr_exit_cancellations?.length)return '';return priorExitDate(e);};
+const departure=e=>String(e?.exit_date||e?.retirement_date||'').slice(0,10);
 function addButtons(){
  if(view!=='exits')return;
  const root=document.getElementById('content');if(!root)return;
