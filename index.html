@@ -3815,6 +3815,68 @@ window.saveRetirementContractConversion=function(id){
    appointed_position:v.position,appointed_role:v.role,change_reason:v.reason,
    description:v.reason,department:v.department,position:v.position,field_leader_role:v.role});}
  }
+ // Edit the same employee period arrays used by the card and employee editor.
+ const cardPeriodGroups=[
+  {label:'휴직',key:'leave_periods',start:'leave_start_date',end:'leave_end_date'},
+  {label:'산재',key:'industrial_accident_periods',start:'industrial_accident_start_date',end:'industrial_accident_end_date'},
+  {label:'육아휴직',key:'parental_leave_periods',start:'parental_leave_start_date',end:'parental_leave_end_date'}
+ ];
+ function cardPeriodSource(e,g){return JSON.stringify([e[g.key],e[g.start],e[g.end],g.key==='leave_periods'?e.leave_date:null]);}
+ function mountCardPeriods(root,e){
+  const section=document.createElement('section');section.className='hr-record-edit-section';section.id='hrCardPeriodEditor';
+  section.innerHTML='<h3>휴직 · 산재 · 육아휴직</h3><p class="hint">회차별 기간을 추가·수정·삭제할 수 있습니다. [추가항목 저장] 시 반영되며, 현재 재직 상태는 변경하지 않습니다.</p>';
+  const periods=window.hrEmployeeLeavePeriods(e);
+  root.__cardPeriodState=cardPeriodGroups.map((g,i)=>{
+   const group=document.createElement('div');group.className='hr-period-section';group.dataset.cardPeriodGroup=g.key;
+   group.innerHTML='<div class="hr-record-edit-head"><h3>'+safe(g.label)+'</h3><button type="button" class="btn tiny" data-card-period-add>+ 회차 추가</button></div><div data-card-period-rows></div>';
+   section.append(group);
+   const host=group.querySelector('[data-card-period-rows]');
+   const original=periods[i].periods;
+   const raw=Array.isArray(e[g.key])?e[g.key].filter(r=>r&&(r.start_date||r.start||r.end_date||r.end)):[];
+   function renumber(){[...host.children].forEach((row,j)=>row.querySelector('strong').textContent=(j+1)+'회차');}
+   function add(p={},source=null){
+    const row=document.createElement('div');row.className='hr-record-edit-row';row.__periodSource=source;
+    row.innerHTML='<strong style="align-self:center;min-width:48px">회차</strong><label>시작일<input data-card-period-start data-card-date="period" value="'+safe(cardDateDisplay(p.start_date||''))+'"></label><label>종료일<input data-card-period-end data-card-date="period" value="'+safe(cardDateDisplay(p.end_date||''))+'"></label><button type="button" class="btn tiny danger">삭제</button>';
+    row.querySelector('button').onclick=()=>{row.remove();renumber();};host.append(row);renumber();setupCardDateEntry(root);
+   }
+   original.forEach((p,j)=>add(p,raw[j]||null));group.querySelector('[data-card-period-add]').onclick=()=>add();
+   return {g,host,original,source:cardPeriodSource(e,g)};
+  });
+  const family=root.querySelector('[data-list="family"]');if(family)family.after(section);else root.querySelector('#hrRecordListEditor').append(section);
+ }
+ function prepareCardPeriods(root,e){
+  if(getEmp(e.id)!==e){alert('직원 자료가 변경되었습니다. 창을 닫고 다시 조회해 주세요.');return null;}
+  const changes=[];
+  for(const state of root.__cardPeriodState||[]){
+   const {g,host,original,source}=state;
+   if(cardPeriodSource(e,g)!==source){alert('기간 자료가 변경되었습니다. 다시 조회해 주세요.');return null;}
+   const inputs=[...host.children].map(row=>({row,start:row.querySelector('[data-card-period-start]').value.trim(),end:row.querySelector('[data-card-period-end]').value.trim()})).filter(r=>r.start||r.end);
+   const displayed=original.map(p=>[cardDateDisplay(p.start_date||''),cardDateDisplay(p.end_date||'')]);
+   if(JSON.stringify(inputs.map(r=>[r.start,r.end]))===JSON.stringify(displayed))continue;
+   const rows=[];
+   for(const {row,start,end} of inputs){
+    const a=cardDateISO(start),b=cardDateISO(end);
+    if(!a||!b||b<a){alert(g.label+'의 시작일과 종료일을 올바르게 입력해 주세요.');row.querySelector('[data-card-period-start]').focus();return null;}
+    rows.push({...row.__periodSource,start_date:a,end_date:b});
+   }
+   rows.sort((a,b)=>a.start_date.localeCompare(b.start_date));
+   if(rows.some((r,i)=>i>0&&r.start_date<=rows[i-1].end_date)){alert(g.label+'의 회차 간 기간이 겹칩니다.');return null;}
+   if(e.status===g.label&&!rows.length){alert(g.label+' 상태에서는 해당 기간을 1회차 이상 유지해야 합니다. 현재 상태 변경은 직원 수정에서 진행하세요.');return null;}
+   changes.push({g,rows,original});
+  }
+  return changes;
+ }
+ function applyCardPeriods(e,changes){
+  for(const {g,rows,original} of changes){
+   e[g.key]=rows;const latest=rows.at(-1);e[g.start]=latest?.start_date||'';e[g.end]=latest?.end_date||'';
+   if(g.key==='leave_periods')e.leave_date=e[g.start];
+   const key=p=>p.start_date+'|'+p.end_date;
+   const before=new Set(original.map(key)),after=new Set(rows.map(key));
+   db.history??=[];
+   const log=(p,removed)=>db.history.unshift({id:uid(),employee_id:e.id,event_date:removed?new Date().toISOString().slice(0,10):p.start_date,event_type:'상태변경',title:g.label+(removed?' 회차 삭제·정정':' 회차 등록·수정'),description:p.start_date+' ~ '+p.end_date,department:e.department,grade:e.grade});
+   rows.filter(p=>!before.has(key(p))).forEach(p=>log(p,false));original.filter(p=>!after.has(key(p))).forEach(p=>log(p,true));
+  }
+ }
  function editCard(id){const e=getEmp(id);if(!e)return;const x=extraOf(e),root=overlay();root.dataset.mode='edit';
   root.innerHTML=`<div class="hr-record-editor"><div class="hr-record-actions"><b>${show(e.name)} · 인사기록카드 추가항목 수정</b><button type="button" class="btn" id="hrCardEditCancel">취소</button></div><div class="notice">기존 사번·입사일·소속 등은 직원 [수정]에서 관리합니다. 이 화면은 인사기록카드 추가 항목과 인사변동사항을 관리합니다. 인사변동 기록 수정은 직원의 현재 소속·직위를 바꾸지 않습니다.</div><div class="hr-record-edit-grid">${fieldDefs.map(([key,label])=>`<label class="${key==='resident_address'?'hr-record-address-field':''}">${safe(label)}${key==='resident_address'?`<textarea data-card-field="${safe(key)}" rows="2">${safe(x[key]||'')}</textarea>`:`<input data-card-field="${safe(key)}" value="${safe(x[key]||'')}">`}</label>`).join('')}</div><div id="hrRecordListEditor"></div><div class="hr-record-actions"><button type="button" class="btn" id="hrCardCancelBottom">취소</button><button type="button" class="btn primary" id="hrCardSave">추가항목 저장</button></div></div>`;
   // Only show the T-grade override in the record-card editor, not the employee editor.
@@ -3832,6 +3894,7 @@ window.saveRetirementContractConversion=function(id){
    box.innerHTML=`<div class="hr-record-edit-head"><h3>${safe(item.title)}</h3><button type="button" class="btn tiny" data-add-list="${safe(item.key)}">+ 행 추가</button></div><div class="hr-record-edit-rows"></div>`;listContainer.append(box);
    const rows=box.querySelector('.hr-record-edit-rows');arrOf(x,item.key).forEach(rec=>addRow(rows,item,rec));if(!rows.children.length&&item.key!=='disciplinary')addRow(rows,item,{});
   }
+  mountCardPeriods(root,e);
   renderAppointmentEditor(root,e);
   setupCardDateEntry(root);
   root.querySelector('#hrCardEditCancel').onclick=()=>renderCard(e);
@@ -3851,11 +3914,14 @@ window.saveRetirementContractConversion=function(id){
     if(!cardDateISO(rec.disciplinary_date)||!rec.disciplinary_grade||!rec.reason){alert('징계 내역의 처분일, 징계 등급, 징계 사유를 입력해 주세요.');return;}
     rec.disciplinary_date=cardDateDisplay(rec.disciplinary_date);
    }
+   const periodChanges=prepareCardPeriods(root,e);
+   if(!periodChanges)return;
    const appointmentChanges=prepareAppointmentChanges(root,e);
    if(!appointmentChanges)return;
    e.hr_record_card=updated;
    applyAppointmentChanges(e,appointmentChanges);
-   close();commit('인사기록카드 추가항목 수정',String(e.employee_no||'')+' / 인사기록카드 보완 · 인사변동 추가 '+appointmentChanges.additions.length+'건, 수정 '+appointmentChanges.updates.length+'건, 삭제 '+appointmentChanges.removed.length+'건');
+   applyCardPeriods(e,periodChanges);
+   close();commit('인사기록카드 추가항목 수정',String(e.employee_no||'')+' / 인사기록카드 보완 · 인사변동 추가 '+appointmentChanges.additions.length+'건, 수정 '+appointmentChanges.updates.length+'건, 삭제 '+appointmentChanges.removed.length+'건 · 기간 정보 변경 '+periodChanges.length+'개 유형');
    currentId=String(id);renderCard(e);
   };
  }
