@@ -166,7 +166,7 @@ function deletePlan(id){let p=db.plans.find(p=>p.id===id);if(!p||!confirm('해�
 function openPersonal(id){let e=db.employees.find(x=>x.id===id);if(!e)return;let events=db.history.filter(x=>x.employee_id===id).sort((a,b)=>String(b.event_date).localeCompare(String(a.event_date)));modal(e.name+' · 개인별 연혁',`<div class="kpirow"><span><b>사번</b> ${esc(e.employee_no)}</span><span><b>소속</b> ${esc(e.corporation)} / ${esc(e.department)}</span><span><b>상태</b> ${esc(e.status)}</span></div><div class="toolbar" style="margin-top:18px"><button class="btn primary" onclick="openHistoryForm(${id})">+ 연혁 추가</button></div><div class="timeline">${events.map(h=>`<div class="event"><span class="date">${esc(h.event_date)} · ${esc(h.event_type)}</span><b>${esc(h.title)}</b><div class="muted">${esc(h.description)}</div></div>`).join('')||'<p class="muted">등록된 연혁이 없습니다.</p>'}</div><div class="modalactions"><button class="btn" onclick="closeModal()">닫기</button></div>`)}
 function openHistoryForm(id){let e=db.employees.find(x=>x.id===id);modal(e.name+' · 연혁 등록',`<div class="formgrid">${field('일자','hDate',today(),'date')}<label>유형${select('hType',['입사','발령','승급','직위변경','휴직','복직','퇴사','교육','포상','기타'],'기타',null)}</label>${field('제목 *','hTitle') }<label class="wide">내용<textarea id="hDesc" rows="4"></textarea></label></div><div class="hint">퇴사에 따라 TO까지 변경하려면 '인원관리 → 퇴사 처리'를 사용하세요. 이 메뉴에서 추가하는 것은 연혁 기록만 반영합니다.</div><div class="modalactions"><button class="btn" onclick="openPersonal(${id})">뒤로</button><button class="btn primary" onclick="saveHistory(${id})">저장</button></div>`)}
 function saveHistory(id){let e=db.employees.find(x=>x.id===id),title=get('hTitle');if(!title){alert('제목을 입력하세요.');return}db.history.unshift({employee_id:id,event_date:get('hDate')||today(),event_type:get('hType'),title,description:get('hDesc'),department:e.department,grade:e.grade});commit('연혁 추가',e.employee_no+' '+e.name+' / '+title);openPersonal(id)}function resetFilters(){search='';filters={};render()}function searchHistory(){search=get('historySearch');render()}
-function download(name,text,mime){let blob=new Blob(['\ufeff',text],{type:mime}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}function downloadJSON(){save();download('생산직_인사TO_백업_'+today()+'.json',JSON.stringify(db,null,2),'application/json;charset=utf-8')}function downloadCSV(){const cols=['employee_no','name','corporation','headquarters','department','position','grade','gender','age','hire_date','status','education'],names=['사번','성명','법인','본부','부서','직위','직급','성별','연령','입사일','상태','학력'];const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';download('생산직_인원_'+today()+'.csv',[names,...db.employees.map(e=>cols.map(c=>e[c]))].map(r=>r.map(q).join(',')).join('\r\n'),'text/csv;charset=utf-8')}
+function download(name,text,mime){let blob=new Blob(['\ufeff',text],{type:mime}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}function downloadJSON(){download('생산직_인사TO_백업_'+today()+'.json',JSON.stringify(db,null,2),'application/json;charset=utf-8')}function downloadCSV(){const cols=['employee_no','name','corporation','headquarters','department','position','grade','gender','age','hire_date','status','education'],names=['사번','성명','법인','본부','부서','직위','직급','성별','연령','입사일','상태','학력'];const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';download('생산직_인원_'+today()+'.csv',[names,...db.employees.map(e=>cols.map(c=>e[c]))].map(r=>r.map(q).join(',')).join('\r\n'),'text/csv;charset=utf-8')}
 async function restoreJSON(ev){let f=ev.target.files?.[0];if(!f)return;try{let o=JSON.parse(await f.text());if(!Array.isArray(o.employees)||!Array.isArray(o.plans)||!Array.isArray(o.history)){throw Error('올바른 백업 파일이 아닙니다')}if(!confirm('현재 저장된 내용을 모두 백업 파일로 교체하시겠습니까?'))return;db={employees:o.employees,plans:o.plans,history:o.history,audit:Array.isArray(o.audit)?o.audit:[]};if(!save())return;render();alert('백업을 복원했습니다.')}catch(e){alert('복원 실패: '+e.message)}finally{ev.target.value=''}}
 
 /* v2: monthly workforce targets, recruitment and management reporting */
@@ -293,17 +293,47 @@ try{const saved=JSON.parse(localStorage.getItem(CONFIG_KEY)||'{}');cfg.user=save
 let session=null,rev=null,writing=false,queued=false,dirty=false,conflict=false,polling=false;
 // Expose a read-only authenticated state for later UI extension scripts.
 window.__hrCloudConnected=()=>Boolean(session&&rev!==null);
-window.__hrHealthCloud=()=>({connected:Boolean(session&&rev!==null),ready:Boolean(session&&rev!==null&&!dirty&&!writing&&!polling&&!conflict),revision:rev,dirty,writing,polling,conflict,hasError:Boolean(lastCloudError)});
+window.__hrHealthCloud=()=>({connected:Boolean(session&&rev!==null),ready:Boolean(session&&rev!==null&&!dirty&&!writing&&!polling&&!conflict),revision:rev,dirty,writing,polling,conflict,hasError:Boolean(lastCloudError),restricted});
 view='cloud';
 let syncTimer=null,refreshTimer=null,lastCloudError='';
+// Egress estimates: numbers only, per browser, from this version onwards. Never store response data or tokens.
+const EGRESS_KEY='hr-egress-estimate-v1', POLL_MS=30000, BILLING_DAY=15;
+let restricted=false, lastProbe=0, nextProbe=0, pollFailures=0, editEpoch=0, manualSave=false, generation=0;
+const cycle=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));let y=Number(p.year),m=Number(p.month);if(Number(p.day)<BILLING_DAY){if(--m===0){m=12;y--;}}return `${y}-${String(m).padStart(2,'0')}-${BILLING_DAY}`;};
+const emptyUsage=()=>({cycle:cycle(),requests:0,db:0,storage:0,auth:0,other:0,unknown:0,fullLoads:0,versionChecks:0,failures:0,limited:0,official:null,officialAt:null});
+let usageFallback=emptyUsage();
+function readUsage(){try{const v=JSON.parse(localStorage.getItem(EGRESS_KEY)||'null');if(v?.cycle===cycle())return {...emptyUsage(),...v};if(v)return emptyUsage();}catch(_){}return usageFallback.cycle===cycle()?{...usageFallback}:emptyUsage();}
+function updateUsage(fn){const v=readUsage();fn(v);usageFallback=v;try{localStorage.setItem(EGRESS_KEY,JSON.stringify(v));}catch(_){}return v;}
+const bytes=v=>new TextEncoder().encode(v).byteLength;
+function quotaStatus(){restricted=true;lastCloudError='HTTP 402 · Supabase 서비스 제한 (사용량/결제 상태 확인)';status();}
+async function trackedFetch(url,options={}){
+ const type=url.includes('/rest/v1/')?'db':url.includes('/storage/v1/')?'storage':url.includes('/auth/v1/')?'auth':'other';
+ const requestCycle=cycle(), full=type==='db'&&url.includes('select=data,revision'), version=type==='db'&&url.includes('select=revision')&&(!options.method||options.method==='GET');
+ updateUsage(v=>{v.requests++;if(full)v.fullLoads++;if(version)v.versionChecks++;});
+ let r;try{r=await fetch(url,options);}catch(e){if(cycle()===requestCycle)updateUsage(v=>{v.failures++;});throw e;}
+ if(cycle()===requestCycle)updateUsage(v=>{if(!r.ok)v.failures++;if(r.status===402)v.limited++;if(r.status!==204)v.unknown++;});
+ if(r.status===402)quotaStatus();
+ let measured=r.status===204;
+ const measure=n=>{if(measured)return;measured=true;if(cycle()===requestCycle)updateUsage(v=>{v[type]+=n;v.unknown=Math.max(0,v.unknown-1);});};
+ const rawText=r.text.bind(r), rawBlob=r.blob.bind(r);
+ // Measure decoded bodies only when the existing application consumes them; no extra downloads.
+ r.text=async()=>{const t=await rawText();measure(bytes(t));return t;};
+ r.json=async()=>JSON.parse(await r.text());
+ r.blob=async()=>{const b=await rawBlob();measure(b.size);return b;};
+ return r;
+}
+window.__hrEgressUsage={snapshot:()=>({...readUsage(),restricted,pollMs:POLL_MS,storageAvailable:(()=>{try{return !!localStorage.getItem(EGRESS_KEY)}catch(_){return false}})()}),setOfficial:n=>{if(n!==null&&(!Number.isFinite(n)||n<0))return false;updateUsage(v=>{v.official=n;v.officialAt=n===null?null:new Date().toISOString();});return true;}};
+function editorOpen(){return !!el('#modalWrap')?.classList.contains('open')||[...document.querySelectorAll('[aria-modal="true"]')].some(n=>n.getClientRects().length>0)||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);}
+function canPoll(){return !!session&&rev!==null&&!restricted&&!document.hidden&&!dirty&&!writing&&!polling&&!conflict&&!editorOpen()&&Date.now()>=nextProbe;}
+function autoPoll(){if(canPoll()&&Date.now()-lastProbe>=POLL_MS)void fetchLatest(false,true);}
 const originalSave=save;
 const el=(s)=>document.querySelector(s);
 function msg(s,kind){const badge=el('#cloudBadge');if(badge){badge.textContent=s;badge.className='pill '+(kind==='good'?'good':kind==='warn'?'warn':'');}}
-function status(){if(conflict)msg('저장 충돌 · 조치 필요','warn');else if(writing||dirty)msg('공동 저장 중…','warn');else if(session&&rev!==null)msg('공동 DB 저장 완료 · 버전 '+rev,'good');else msg('로그인 필요 · 조회/수정 잠금','warn');}
+function status(){if(restricted)msg('서비스 제한 (HTTP 402) · 자동 요청 중지','warn');else if(conflict)msg('저장 충돌 · 조치 필요','warn');else if(writing||dirty)msg('공동 저장 중…','warn');else if(session&&rev!==null)msg('공동 DB 저장 완료 · 버전 '+rev,'good');else msg('로그인 필요 · 조회/수정 잠금','warn');}
 function ensureUrl(u){return String(u||'').trim().replace(/\/$/,'');}
 function headers(extra={}){return {apikey:cfg.key,Authorization:'Bearer '+session.access_token,...extra};}
 async function request(path,options={}){
- const r=await fetch(cfg.url+path,{...options,headers:{...headers(),...(options.headers||{})}});
+ const r=await trackedFetch(cfg.url+path,{...options,headers:{...headers(),...(options.headers||{})}});
  if(!r.ok){const t=await r.text();throw Error('공유 서버 '+r.status+': '+t.slice(0,160));}
  return r.status===204?[]:r.json();
 }
@@ -312,7 +342,7 @@ const PHOTO_BUCKET='hr-employee-photos';
 function photoPath(id){const key=String(id??'');if(!/^\d{1,20}$/.test(key))throw Error('직원 식별값이 유효하지 않습니다.');return 'employees/'+key+'.jpg';}
 async function photoRequest(path,method='GET',body=null,type=''){
  if(!session?.access_token||rev===null)throw Error('공동 DB 로그인 후 이용할 수 있습니다.');
- const res=await fetch(cfg.url+'/storage/v1'+path,{method,headers:{...headers(),...(type?{'Content-Type':type}:{})},body});
+ const res=await trackedFetch(cfg.url+'/storage/v1'+path,{method,headers:{...headers(),...(type?{'Content-Type':type}:{})},body});
  if(!res.ok){
   const txt=await res.text();
   if(method==='GET'){
@@ -333,7 +363,7 @@ window.__hrPhotoStorage={
  async upload(id,blob){await photoRequest('/object/'+PHOTO_BUCKET+'/'+photoPath(id),'POST',blob,'image/jpeg');},
  async replace(id,blob){
   if(!session?.access_token||rev===null)throw Error('로그인이 필요합니다.');
-  const res=await fetch(cfg.url+'/storage/v1/object/'+PHOTO_BUCKET+'/'+photoPath(id),{method:'POST',headers:{...headers(),'Content-Type':'image/jpeg','x-upsert':'true','cache-control':'no-cache'},body:blob});
+  const res=await trackedFetch(cfg.url+'/storage/v1/object/'+PHOTO_BUCKET+'/'+photoPath(id),{method:'POST',headers:{...headers(),'Content-Type':'image/jpeg','x-upsert':'true','cache-control':'no-cache'},body:blob});
   if(!res.ok)throw Error('사진 저장 실패 ('+res.status+'): '+(await res.text()).slice(0,160));
  },
  async remove(id){await photoRequest('/object/'+PHOTO_BUCKET,'DELETE',JSON.stringify({prefixes:[photoPath(id)]}),'application/json');},
@@ -360,7 +390,7 @@ async function contractRequest(id,method='GET',file=null){
  const path=contractPath(id),base=cfg.url+'/storage/v1/object/';
  const url=method==='GET'?base+'authenticated/'+CONTRACT_BUCKET+'/'+path:method==='DELETE'?base+CONTRACT_BUCKET:base+CONTRACT_BUCKET+'/'+path;
  const extra=method==='POST'?{'Content-Type':file.type,'x-upsert':'true','cache-control':'no-cache'}:method==='DELETE'?{'Content-Type':'application/json'}:{};
- const res=await fetch(url,{method,headers:headers(extra),cache:'no-store',...(method==='POST'?{body:file}:method==='DELETE'?{body:JSON.stringify({prefixes:[path]})}:{})});
+ const res=await trackedFetch(url,{method,headers:headers(extra),cache:'no-store',...(method==='POST'?{body:file}:method==='DELETE'?{body:JSON.stringify({prefixes:[path]})}:{})});
  if(!res.ok){let detail={};try{detail=await res.json()}catch(_){};if(method==='GET'&&(String(detail.statusCode)==='404'||res.status===404)&&(detail.code==='NoSuchKey'||detail.error==='not_found'||detail.message==='Object not found'))return null;throw Error('근로계약서 저장소 요청 실패 (HTTP '+res.status+'). 저장소 설정 및 접근 권한을 확인해 주세요.');}
  return method==='GET'?res.blob():true;
 }
@@ -373,7 +403,7 @@ function panel(){
  <label>로그인 계정<input id="cloudUser" type="text" autocomplete="username" value="${esc(cfg.user||'')}"></label>
  <label>로그인 비밀번호<input id="cloudPassword" type="password" autocomplete="current-password" placeholder="접속할 때 입력"></label>
  </div>
- <div class="toolbar" style="margin-top:14px"><button class="btn primary" id="cloudLogin">연결 및 로그인</button><button class="btn" id="cloudReload">공유 데이터 다시 불러오기</button><button class="btn" id="cloudLogout">연결 해제</button></div>
+ ${restricted?'<div class="notice">HTTP 402 서비스 제한 감지 · 자동 요청을 중지했습니다. Supabase 사용량 초기화/제한 해제 후 다시 로그인하세요.</div>':''}<div class="toolbar" style="margin-top:14px"><button class="btn primary" id="cloudLogin">연결 및 로그인</button><button class="btn" id="cloudReload">공유 데이터 다시 불러오기</button><button class="btn" id="cloudLogout">연결 해제</button></div>
  <p class="hint" id="cloudDetails">${session?'현재 연결: '+esc(cfg.user):'현재 공유 미연결'} · ${rev===null?'버전 없음':'공동 저장 버전 '+rev} ${lastCloudError?' / '+esc(lastCloudError):''}</p>
  <div class="notice">동시에 수정한 경우 화면에서 경고하며 자동 덮어쓰지 않습니다. 백업을 내려받고 최신 공유 데이터를 다시 불러온 뒤 수정하세요. 이 PC의 이전 로컬 데이터는 공동 DB에 자동 병합되지 않습니다.</div>
  </div>`;
@@ -398,16 +428,16 @@ async function login(){
  if(!/^https:\/\/[^/]+\.supabase\.co$/.test(url)){alert('Supabase 프로젝트 HTTPS 주소를 확인하세요.');return}
  if(!key||!user||!password){alert('주소, 공개용 키, 계정, 비밀번호를 입력하세요.');return}
  cfg={url:FIXED_URL,key:FIXED_KEY,user};try{localStorage.setItem(CONFIG_KEY,JSON.stringify({user}))}catch(e){}
- try{const r=await fetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:user,password})});
- const data=await r.json();if(!r.ok||!data.access_token)throw Error(data.msg||data.error_description||'로그인 실패');
- session=data;conflict=false;dirty=false;await fetchLatest(true);if(rev===null)throw Error('공유 데이터 조회 권한을 확인하지 못했습니다.');start();setView('dashboard');status();alert('공유 데이터에 연결했습니다.');
+ try{const r=await trackedFetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:user,password})});
+ const data=await r.json();if(r.status===402)throw Error('HTTP 402 · Supabase 서비스 제한. 사용량/결제 상태를 확인하세요.');if(!r.ok||!data.access_token)throw Error(data.msg||data.error_description||'로그인 실패');
+ session=data;generation++;conflict=false;dirty=false;await fetchLatest(true);if(rev===null)throw Error('공유 데이터 조회 권한을 확인하지 못했습니다.');start();setView('dashboard');status();alert('공유 데이터에 연결했습니다.');
  }catch(e){session=null;rev=null;db=structuredClone(SEED);view='cloud';lastCloudError=e.message;render();alert('연결 실패: '+e.message)}
 }
 async function refreshAuth(){
- if(!session?.refresh_token)return;
+ if(!session?.refresh_token||restricted)return;
  let definitiveAuthError=false;
  try{
-  const r=await fetch(cfg.url+'/auth/v1/token?grant_type=refresh_token',{
+  const r=await trackedFetch(cfg.url+'/auth/v1/token?grant_type=refresh_token',{
    method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},
    body:JSON.stringify({refresh_token:session.refresh_token})
   });
@@ -427,46 +457,61 @@ async function refreshAuth(){
   status();
  }
 }
-function start(){clearInterval(syncTimer);clearInterval(refreshTimer);syncTimer=setInterval(()=>{if(session&&!dirty&&!writing&&!conflict&&!el('#modalWrap')?.classList.contains('open')&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))fetchLatest(false)},5000);refreshTimer=setInterval(refreshAuth,40*60*1000);}
-async function fetchLatest(force){
- if(!session||polling||writing)return;
- if(dirty&&!force){status();return}
- if(force&&dirty&&!confirm('아직 공유 서버에 저장되지 않은 로컬 변경이 있습니다. 서버 데이터로 교체하시겠습니까?'))return;
- polling=true;
- try{const rows=await request('/rest/v1/hr_shared_state?id=eq.1&select=data,revision',{headers:{Accept:'application/json'}});if(!rows.length)throw Error('접근 권한이 없거나 DB가 초기화되지 않았습니다.');
- const latest=rows[0];if(rev===null||latest.revision!==rev||force){db=normalize(latest.data);rev=Number(latest.revision);dirty=false;conflict=false;render();}
- lastCloudError='';status();
- }catch(e){lastCloudError=e.message;status();if(force)alert('불러오기 실패: '+e.message)}finally{polling=false;}
+function start(){clearInterval(syncTimer);clearInterval(refreshTimer);syncTimer=setInterval(autoPoll,POLL_MS);refreshTimer=setInterval(refreshAuth,40*60*1000);}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoPoll();});
+async function fetchLatest(force,background=false){
+ if(!session||polling||writing||(!force&&restricted))return false;
+ if(background&&!canPoll())return false;
+ if(dirty&&!force){status();return false;}
+ if(force&&dirty&&!confirm('아직 공유 서버에 저장되지 않은 로컬 변경이 있습니다. 서버 데이터로 교체하시겠습니까?'))return false;
+ const epoch=editEpoch, initialRev=rev, gen=generation;
+ const unchanged=()=>!!session&&generation===gen&&editEpoch===epoch&&rev===initialRev&&!writing&&(!background||(!document.hidden&&!editorOpen()));
+ polling=true;lastProbe=Date.now();
+ try{
+  if(!force&&rev!==null){
+   const meta=await request('/rest/v1/hr_shared_state?id=eq.1&select=revision',{cache:'no-store',headers:{Accept:'application/json'}});
+   if(!Array.isArray(meta)||meta.length!==1||!Number.isSafeInteger(Number(meta[0].revision)))throw Error('공동 DB 버전을 확인할 수 없습니다.');
+   if(!unchanged())return false;
+   if(Number(meta[0].revision)===rev){lastCloudError='';pollFailures=0;nextProbe=0;return true;}
+  }
+  const rows=await request('/rest/v1/hr_shared_state?id=eq.1&select=data,revision',{cache:'no-store',headers:{Accept:'application/json'}});
+  if(!Array.isArray(rows)||rows.length!==1||!rows[0].data||!Number.isSafeInteger(Number(rows[0].revision)))throw Error('접근 권한이 없거나 DB가 초기화되지 않았습니다.');
+  if(!unchanged())return false;
+  if(force)restricted=false;
+  const latest=rows[0];if(rev===null||Number(latest.revision)!==rev||force){db=normalize(latest.data);rev=Number(latest.revision);dirty=false;conflict=false;render();}
+  lastCloudError='';pollFailures=0;nextProbe=0;return true;
+ }catch(e){lastCloudError=e.message;pollFailures++;nextProbe=Date.now()+Math.min(300000,POLL_MS*2**Math.min(pollFailures,4));if(force)alert('불러오기 실패: '+e.message);return false;}
+ finally{polling=false;status();}
 }
-async function push(){
- if(writing||conflict||!session||rev===null)return;
+async function push(explicit=false){
+ if(writing||conflict||!session||rev===null||(restricted&&!explicit))return;
  writing=true;status();
  try{
   while(dirty&&!conflict){dirty=false;const snapshot=structuredClone(db),expected=rev;
    const rows=await request('/rest/v1/hr_shared_state?id=eq.1&revision=eq.'+expected+'&select=revision',{method:'PATCH',headers:{'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({data:snapshot,revision:expected+1,updated_at:new Date().toISOString()})});
    if(!Array.isArray(rows)||rows.length!==1){conflict=true;dirty=true;lastCloudError='다른 사용자가 먼저 저장했습니다. JSON 백업 후 공유 데이터를 재조회하세요.';break;}
-   rev=Number(rows[0].revision);lastCloudError='';
+   rev=Number(rows[0].revision);lastCloudError='';if(explicit)restricted=false;
   }
  }catch(e){dirty=true;lastCloudError=e.message;}
  finally{writing=false;status();if(conflict)alert('공동 편집 충돌이 발생했습니다. 현재 내용을 JSON으로 백업하고 공유 데이터를 다시 불러온 뒤 변경을 적용하세요.');else if(dirty)alert('공유 저장 실패: '+lastCloudError+'\n인터넷 연결을 확인하고 [현재 내용 저장]을 다시 누르세요.');}
 }
-save=function(){if(!session||rev===null){alert('로그인 후 공동 저장이 가능합니다.');return false;}const ok=originalSave();if(!ok)return false;dirty=true;push();status();return true;};
-function logout(){if((dirty||writing)&&!confirm('공유 서버에 반영되지 않은 변경이 있을 수 있습니다. JSON 백업을 먼저 내려받으세요. 그래도 로그아웃합니까?'))return;session=null;rev=null;dirty=false;conflict=false;clearInterval(syncTimer);clearInterval(refreshTimer);db=structuredClone(SEED);view='cloud';render();}
+save=function(){if(!session||rev===null){alert('로그인 후 공동 저장이 가능합니다.');return false;}const ok=originalSave();if(!ok)return false;editEpoch++;dirty=true;push(manualSave);status();return true;};
+function logout(){if((dirty||writing)&&!confirm('공유 서버에 반영되지 않은 변경이 있을 수 있습니다. JSON 백업을 먼저 내려받으세요. 그래도 로그아웃합니까?'))return;generation++;session=null;rev=null;dirty=false;conflict=false;clearInterval(syncTimer);clearInterval(refreshTimer);db=structuredClone(SEED);view='cloud';render();}
 // Save the current state once again when user manually presses Save.
-el('#saveNow')?.addEventListener('click',()=>{if(session&&rev!==null&&dirty)push();},true);
+el('#saveNow')?.addEventListener('click',()=>{manualSave=true;setTimeout(()=>{manualSave=false;},0);},true);
 // Avoid replacing a user's active input while typing; manual refresh remains available.
 const originalFetchLatest=fetchLatest;
 // Do not poll while an edit dialog is open; manual refresh remains available.
-window.addEventListener('online',()=>{if(session&&dirty&&!conflict)push();});
+window.addEventListener('online',()=>{if(session&&dirty&&!conflict&&!restricted)push();});
 window.addEventListener('beforeunload',e=>{if(dirty||writing){e.preventDefault();e.returnValue='';}});
 // Safe read-only hooks for the month-end assistant; authentication state remains private.
 window.__hrMonthCloud={
- ready:()=>Boolean(session&&rev!==null&&!dirty&&!writing&&!polling&&!conflict),
+ ready:()=>Boolean(session&&rev!==null&&!dirty&&!writing&&!polling&&!conflict&&!restricted),
  refresh:async()=>{
-  if(!session||rev===null||dirty||writing||polling||conflict)return false;
+  if(!session||rev===null||dirty||writing||polling||conflict||restricted||editorOpen())return false;
   lastCloudError='';
-  await fetchLatest(false);
-  return Boolean(session&&rev!==null&&!dirty&&!writing&&!polling&&!conflict&&!lastCloudError);
+  const ok=await fetchLatest(false);
+  return Boolean(ok&&session&&rev!==null&&!dirty&&!writing&&!polling&&!conflict&&!lastCloudError&&!restricted);
  }
 };
 render();status();
@@ -5322,7 +5367,7 @@ executiveView=function(){
   setTimeout(()=>{const now=parts();followCurrent=Number(planYear)===now.y&&Number(planMonth)===now.m;},0);
  },true);
  const hasSnapshot=(y,m)=>(db.snapshots||[]).some(s=>Number(s.year)===y&&Number(s.month)===m);
- function onlineReady(){return Boolean(window.__hrMonthCloud?.ready())&&!document.getElementById('modalWrap')?.classList.contains('open');}
+ function onlineReady(){return Boolean(window.__hrMonthCloud?.ready())&&!document.getElementById('modalWrap')?.classList.contains('open')&&![...document.querySelectorAll('[aria-modal="true"]')].some(n=>n.getClientRects().length>0)&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);}
  function monthEnd(now){return now.d===new Date(Date.UTC(now.y,now.m,0)).getUTCDate();}
  function updateViewDate(now){
   const key=`${now.y}-${now.m}`;
@@ -7249,18 +7294,23 @@ function scan(state){
  const menu=[...document.querySelectorAll('.sidebar .nav[data-view]')];add('프로그램','중복 메뉴 식별값',menu.length-new Set(menu.map(x=>x.dataset.view)).size,'메뉴 연결 식별값 검사');
  add('프로그램','현재 세션 실행 오류',events.length,'페이지를 연 이후 감지된 오류(최근 최대 50건)','error');
  const cloud=window.__hrHealthCloud?.()||{connected:!!window.__hrCloudConnected?.(),ready:!!window.__hrMonthCloud?.ready?.()};
- return {at:new Date().toLocaleString('ko-KR'),checks,mismatches,flowDiff,events:events.slice(),stats:{employees:employees.length,active:employees.filter(e=>e.status!=='퇴사').length,history:hist.length,snapshots:snaps.length,menus:menu.length},cloud};
+ return {at:new Date().toLocaleString('ko-KR'),egress:window.__hrEgressUsage?.snapshot(),checks,mismatches,flowDiff,events:events.slice(),stats:{employees:employees.length,active:employees.filter(e=>e.status!=='퇴사').length,history:hist.length,snapshots:snaps.length,menus:menu.length},cloud};
 }
-function cloudLabel(c){return c.conflict?['저장 충돌','bad']:c.hasError?['연결·저장 오류','bad']:!c.connected?['미연결','warn']:c.writing?['저장 중','warn']:c.dirty?['저장 대기','warn']:c.polling?['동기화 중','warn']:c.ready?['연결 정상','ok']:['상태 확인 필요','warn'];}
+function cloudLabel(c){return c.restricted?['서비스 제한 (402)','bad']:c.conflict?['저장 충돌','bad']:c.hasError?['연결·저장 오류','bad']:!c.connected?['미연결','warn']:c.writing?['저장 중','warn']:c.dirty?['저장 대기','warn']:c.polling?['동기화 중','warn']:c.ready?['연결 정상','ok']:['상태 확인 필요','warn'];}
+function egressHtml(u){if(!u)return '';const sum=u.db+u.storage+u.auth+u.other,gb=n=>(n/1e9).toFixed(3),limit=5, official=u.official, local=sum/1e9;
+ const level=u.restricted?'서비스 제한 감지 (HTTP 402)':official!==null&&official>=limit?'한도 도달 또는 초과 (직접 입력값)':local>=limit?'이 브라우저 추정량 5GB 이상 (공식 사용량 확인)':official!==null&&official>=4?'한도 80% 이상 (직접 입력값)':local>=4?'이 브라우저 추정량 4GB 이상 (공식 사용량 확인)':official===null?'공식 누적량 미입력 · Supabase 확인 필요':'공식 입력값 기준 80% 미만';
+ const color=u.restricted||(official!==null&&official>=5)||local>=5?'bad':(official===null||official>=4||local>=4)?'warn':'ok';
+ return `<section class="panel hr-egress"><div class="report-head"><div><h2>데이터 전송량 점검 (Egress)</h2><p class="hint">이 브라우저의 ${safe(u.cycle)} 이후 측정 가능한 응답 본문 용량 추정치 · 30초 버전 확인 방식</p></div><a class="btn" href="https://supabase.com/dashboard/org/_/usage" target="_blank" rel="noopener noreferrer">Supabase 사용량 확인</a></div><div class="notice"><b class="hr-health-tag ${color}">${safe(level)}</b> · 공식 무료 일반 전송량 한도 5GB (캐시 전송량은 별도)</div><div class="hr-health-grid">${[['이 브라우저 추정량',gb(sum)+' GB'],['버전 확인',u.versionChecks+'회'],['전체 DB 조회',u.fullLoads+'회'],['HTTP 402 감지',u.limited+'회']].map(([a,b])=>`<div class="hr-health-stat"><span>${safe(a)}</span><strong>${safe(b)}</strong></div>`).join('')}</div><p>DB ${gb(u.db)} GB · 파일 저장소 ${gb(u.storage)} GB · 인증 ${gb(u.auth)} GB · 총 요청 ${u.requests}회 · 실패 ${u.failures}회 · 미측정 응답 ${u.unknown}회</p><div class="toolbar"><label>공식 누적량 직접 입력 (GB)<input id="hrEgressOfficial" type="number" min="0" step="0.01" placeholder="예: 2.5" value="${official===null?'':safe(official)}"></label><button class="btn primary" id="hrEgressApply" type="button">입력값 반영</button><button class="btn" id="hrEgressClear" type="button">입력값 지우기</button></div><p class="hint">공식 입력값 ${official===null?'없음':safe(official)+' GB · '+safe(new Date(u.officialAt).toLocaleString('ko-KR'))} · 실제 청구량은 Supabase Usage에서 확인하세요. 이 브라우저 추정량은 압축 전 응답 본문 기준이며 다른 PC, 캐시 구분, 헤더 및 미측정 응답은 포함하지 않습니다. 15일 한국시간 기준으로 로컬 집계를 구분합니다(공식 초기화 시각과 다를 수 있음). 입력값은 자동 갱신되지 않습니다.</p><p class="hint">${u.storageAvailable?'숫자 집계만 이 브라우저에 보관합니다.':'브라우저 저장이 제한되어 이번 세션 내 추정치만 표시합니다.'} 조회·점검 기능은 공동 DB에 별도 자료를 저장하지 않습니다.</p></section>`;
+}
 function html(r){const good=r.checks.filter(x=>x.status==='정상').length, bad=r.checks.filter(x=>x.status==='오류').length,warn=r.checks.length-good-bad;const tag=s=>`<span class="hr-health-tag ${s==='정상'?'ok':s==='오류'?'bad':'warn'}">${safe(s)}</span>`;
- return `<section class="panel hr-health"><div class="report-head"><div><h2>시스템 상태 점검</h2><p class="hint">현재 불러온 자료를 조회 전용으로 검사합니다. 점검 결과는 공동 DB를 변경하지 않습니다.</p></div><div class="toolbar"><button class="btn primary" id="hrHealthRun">전체 상태 다시 점검</button><button class="btn" id="hrHealthExport">점검 결과 저장</button></div></div><div class="hr-health-grid">${[['정상',good,'ok'],['확인 필요',warn,'warn'],['오류',bad,'bad'],['공동 DB',cloudLabel(r.cloud)[0],cloudLabel(r.cloud)[1]]].map(([n,v,c])=>`<div class="hr-health-stat ${c}"><span>${n}</span><strong>${safe(v)}</strong></div>`).join('')}</div><p class="hint">점검 시각 ${safe(r.at)} · 등록 ${r.stats.employees}명 / 현재 ${r.stats.active}명 / 연혁 ${r.stats.history}건 / 월말 ${r.stats.snapshots}건 / 메뉴 ${r.stats.menus}개</p><div class="notice">저장 상태: ${safe(byId('cloudBadge')?.textContent||'확인 불가')} · 이 화면은 실제 저장, 삭제, 복원 또는 프린터 출력까지 자동 실행하는 기능이 아닙니다.</div><div class="tablewrap"><table><thead><tr><th>구분</th><th>점검 항목</th><th>상태</th><th>건수</th><th>점검 기준</th></tr></thead><tbody>${r.checks.map(x=>`<tr><td>${safe(x.group)}</td><td><b>${safe(x.title)}</b></td><td>${tag(x.status)}</td><td>${x.count}</td><td>${safe(x.detail)}</td></tr>`).join('')}</tbody></table></div></section><section class="panel"><h2>월별 인원 차이 상세</h2>${r.mismatches.length?`<div class="tablewrap"><table><thead><tr><th>기준월</th><th>전체 인원</th><th>조직별 합계</th><th>차이(조직-전체)</th></tr></thead><tbody>${r.mismatches.map(x=>`<tr><td>${safe(x.month)}</td><td>${x.total}</td><td>${x.sum}</td><td>${x.sum-x.total}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">발견된 차이 없음</p>'}<p class="hint">실제 조직별 원자료를 확인하기 전에는 차이를 임의로 조정하지 않습니다.</p></section><section class="panel"><h2>실행 오류 기록</h2>${r.events.length?r.events.map(e=>`<p>${safe(e.at)} · ${safe(e.type)}</p>`).join(''):'<p class="hint">이 페이지를 연 이후 감지된 오류가 없습니다.</p>'}<p class="hint">기록에는 오류 종류 및 시각만 포함되며 직원 정보나 오류 원문은 저장하지 않습니다.</p></section>`;
+ return egressHtml(r.egress)+`<section class="panel hr-health"><div class="report-head"><div><h2>시스템 상태 점검</h2><p class="hint">현재 불러온 자료를 조회 전용으로 검사합니다. 점검 결과는 공동 DB를 변경하지 않습니다.</p></div><div class="toolbar"><button class="btn primary" id="hrHealthRun">전체 상태 다시 점검</button><button class="btn" id="hrHealthExport">점검 결과 저장</button></div></div><div class="hr-health-grid">${[['정상',good,'ok'],['확인 필요',warn,'warn'],['오류',bad,'bad'],['공동 DB',cloudLabel(r.cloud)[0],cloudLabel(r.cloud)[1]]].map(([n,v,c])=>`<div class="hr-health-stat ${c}"><span>${n}</span><strong>${safe(v)}</strong></div>`).join('')}</div><p class="hint">점검 시각 ${safe(r.at)} · 등록 ${r.stats.employees}명 / 현재 ${r.stats.active}명 / 연혁 ${r.stats.history}건 / 월말 ${r.stats.snapshots}건 / 메뉴 ${r.stats.menus}개</p><div class="notice">저장 상태: ${safe(byId('cloudBadge')?.textContent||'확인 불가')} · 이 화면은 실제 저장, 삭제, 복원 또는 프린터 출력까지 자동 실행하는 기능이 아닙니다.</div><div class="tablewrap"><table><thead><tr><th>구분</th><th>점검 항목</th><th>상태</th><th>건수</th><th>점검 기준</th></tr></thead><tbody>${r.checks.map(x=>`<tr><td>${safe(x.group)}</td><td><b>${safe(x.title)}</b></td><td>${tag(x.status)}</td><td>${x.count}</td><td>${safe(x.detail)}</td></tr>`).join('')}</tbody></table></div></section><section class="panel"><h2>월별 인원 차이 상세</h2>${r.mismatches.length?`<div class="tablewrap"><table><thead><tr><th>기준월</th><th>전체 인원</th><th>조직별 합계</th><th>차이(조직-전체)</th></tr></thead><tbody>${r.mismatches.map(x=>`<tr><td>${safe(x.month)}</td><td>${x.total}</td><td>${x.sum}</td><td>${x.sum-x.total}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">발견된 차이 없음</p>'}<p class="hint">실제 조직별 원자료를 확인하기 전에는 차이를 임의로 조정하지 않습니다.</p></section><section class="panel"><h2>실행 오류 기록</h2>${r.events.length?r.events.map(e=>`<p>${safe(e.at)} · ${safe(e.type)}</p>`).join(''):'<p class="hint">이 페이지를 연 이후 감지된 오류가 없습니다.</p>'}<p class="hint">기록에는 오류 종류 및 시각만 포함되며 직원 정보나 오류 원문은 저장하지 않습니다.</p></section>`;
 }
 function install(){const navs=document.querySelector('.sidebar .navs'),folder=[...navs.querySelectorAll('.nav-folder')].find(f=>f.querySelector('.folder-head')?.textContent.includes('시스템 관리')),root=folder?.querySelector('.folder-items');if(!root)return;let b=navs.querySelector('[data-view="'+PAGE+'"]');if(!b){b=document.createElement('button');b.type='button';b.className='nav';b.dataset.view=PAGE;b.textContent='시스템 상태 점검';b.addEventListener('click',()=>setView(PAGE));const admin=root.querySelector('[data-view="menuManagement"]');root.insertBefore(b,admin||null);}}
 install();names[PAGE]=['시스템 상태 점검','자료 누락·인원 차이·저장 상태·실행 오류를 조회합니다.'];
 const beforeSet=setView,beforeRender=render;
 setView=function(v){if(v!==PAGE)return beforeSet.apply(this,arguments);if(!window.__hrCloudConnected?.())return beforeSet.call(this,'cloud');view=PAGE;render();};
 render=function(){if(view!==PAGE)return beforeRender.apply(this,arguments);if(!window.__hrCloudConnected?.()){view='cloud';return beforeRender.apply(this,arguments);}byId('heading').textContent=names[PAGE][0];byId('subheading').textContent=names[PAGE][1];document.querySelectorAll('.nav[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===PAGE));report=scan(db);byId('content').innerHTML=html(report);};
-document.addEventListener('click',e=>{if(e.target.closest('#hrHealthRun'))render();if(e.target.closest('#hrHealthExport')&&report){const a=document.createElement('a');const u=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'}));a.href=u;a.download='hr_system_health_'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);}});
+document.addEventListener('click',e=>{if(e.target.closest('#hrEgressApply')){const raw=byId('hrEgressOfficial')?.value?.trim();if(!raw||!window.__hrEgressUsage?.setOfficial(Number(raw)))return alert('0 이상의 공식 사용량(GB)을 입력하세요.');render();}if(e.target.closest('#hrEgressClear')){window.__hrEgressUsage?.setOfficial(null);render();}if(e.target.closest('#hrHealthRun'))render();if(e.target.closest('#hrHealthExport')&&report){const a=document.createElement('a');const u=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'}));a.href=u;a.download='hr_system_health_'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);}});
 window.__hrSystemHealth={scan};
 })();
 </script>
