@@ -299,6 +299,36 @@ let syncTimer=null,refreshTimer=null,lastCloudError='';
 // Egress estimates: numbers only, per browser, from this version onwards. Never store response data or tokens.
 const EGRESS_KEY='hr-egress-estimate-v1', POLL_MS=30000, BILLING_DAY=15;
 let restricted=false, lastProbe=0, nextProbe=0, pollFailures=0, editEpoch=0, manualSave=false, generation=0;
+ // The baseline is the exact server JSON, not the UI-normalized copy. RAM only.
+ let baseline=null, deltaMode='unknown';
+ const MAX_PATCH_BYTES=384*1024, MAX_OPS=128;
+ const jsonCopy=x=>JSON.parse(JSON.stringify(x));
+ const own=(x,k)=>Object.prototype.hasOwnProperty.call(x,k);
+ function same(a,b){if(a===b)return true;if(a===null||b===null||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  if(Array.isArray(a)){if(a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(!same(a[i],b[i]))return false;return true;}
+  const ka=Object.keys(a),kb=Object.keys(b);if(ka.length!==kb.length)return false;return ka.every(k=>own(b,k)&&same(a[k],b[k]));}
+ function makePatch(old,next){const out=[];for(const k of new Set([...Object.keys(old),...Object.keys(next)])){
+  if(!own(next,k)){out.push({k,op:'del'});continue;}const x=old[k],y=next[k];if(own(old,k)&&same(x,y))continue;
+  const full={k,op:'set',v:y};if(!Array.isArray(x)||!Array.isArray(y)){out.push(full);continue;}
+  let p=0,t=0;while(p<Math.min(x.length,y.length)&&same(x[p],y[p]))p++;
+  while(t<Math.min(x.length,y.length)-p&&same(x[x.length-1-t],y[y.length-1-t]))t++;
+  const span={k,op:'splice',i:p,n:x.length-p-t,v:y.slice(p,y.length-t)};let ops=[span];
+  if(x.length===y.length){const runs=[];for(let i=p;i<x.length-t;){if(same(x[i],y[i])){i++;continue;}const at=i;while(i<x.length-t&&!same(x[i],y[i]))i++;runs.push({k,op:'splice',i:at,n:i-at,v:y.slice(at,i)});if(runs.length>8)break;}if(runs.length&&runs.length<=8&&bytes(JSON.stringify(runs))<bytes(JSON.stringify(ops)))ops=runs;}
+  if(bytes(JSON.stringify(ops))>=bytes(JSON.stringify([full])))ops=[full];out.push(...ops);
+ }return out;}
+ function applyPatch(old,patch){if(!Array.isArray(patch)||patch.length>MAX_OPS)throw Error('invalid patch');const result=jsonCopy(old);
+  for(const q of patch){if(!q||typeof q.k!=='string'||!q.k||q.k.length>200)throw Error('invalid key');const k=q.k;
+   if(q.op==='del'){delete result[k];continue;}
+   if(q.op==='set'&&own(q,'v')){Object.defineProperty(result,k,{value:jsonCopy(q.v),writable:true,enumerable:true,configurable:true});continue;}
+   const arr=own(result,k)?result[k]:null;if(q.op!=='splice'||!Array.isArray(arr)||!Array.isArray(q.v)||!Number.isSafeInteger(q.i)||!Number.isSafeInteger(q.n)||q.i<0||q.n<0||q.i>arr.length||q.n>arr.length-q.i)throw Error('invalid splice');
+   result[k]=arr.slice(0,q.i).concat(jsonCopy(q.v),arr.slice(q.i+q.n));
+  }return result;}
+ const missingRPC=e=>e?.code==='PGRST202'||(e?.httpStatus===404&&e?.code==='42883');
+ const perf={requests:{},view:{count:0,total:0,last:null,max:0},deltaLoads:0,deltaSaves:0,fullSaves:0,skippedSaves:0,fallbacks:0,deltaReceived:0,fullEquivalent:0,deltaSent:0,fullEquivalentSent:0};
+ const tick=()=>typeof performance!=='undefined'?performance.now():Date.now();
+ function recordTiming(kind,ms){const p=perf.requests[kind]??={count:0,total:0,last:null,max:0};p.count++;p.total+=ms;p.last=ms;p.max=Math.max(p.max,ms);}
+ window.__hrPerfSnapshot=()=>({...jsonCopy(perf),mode:deltaMode,baselineBytes:baseline?bytes(JSON.stringify(baseline)):0});
+ window.__hrPerfView=ms=>{const p=perf.view;p.count++;p.total+=ms;p.last=ms;p.max=Math.max(p.max,ms);};
 const cycle=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));let y=Number(p.year),m=Number(p.month);if(Number(p.day)<BILLING_DAY){if(--m===0){m=12;y--;}}return `${y}-${String(m).padStart(2,'0')}-${BILLING_DAY}`;};
 const emptyUsage=()=>({cycle:cycle(),requests:0,db:0,storage:0,auth:0,other:0,unknown:0,fullLoads:0,versionChecks:0,failures:0,limited:0,official:null,officialAt:null});
 let usageFallback=emptyUsage();
@@ -308,13 +338,14 @@ const bytes=v=>new TextEncoder().encode(v).byteLength;
 function quotaStatus(){restricted=true;lastCloudError='HTTP 402 · Supabase 서비스 제한 (사용량/결제 상태 확인)';status();}
 async function trackedFetch(url,options={}){
  const type=url.includes('/rest/v1/')?'db':url.includes('/storage/v1/')?'storage':url.includes('/auth/v1/')?'auth':'other';
- const requestCycle=cycle(), full=type==='db'&&url.includes('select=data,revision'), version=type==='db'&&url.includes('select=revision')&&(!options.method||options.method==='GET');
+ const requestCycle=cycle(), full=type==='db'&&url.includes('select=data,revision'), deltaRead=url.includes('/rpc/hr_delta_read_v1'), deltaSave=url.includes('/rpc/hr_delta_save_v1'), version=type==='db'&&((url.includes('select=revision')&&(!options.method||options.method==='GET'))||deltaRead);
+ const kind=deltaRead?'deltaRead':deltaSave?'deltaSave':full?'fullRead':version?'version':type==='db'&&options.method==='PATCH'?'fullSave':type, started=tick();
  updateUsage(v=>{v.requests++;if(full)v.fullLoads++;if(version)v.versionChecks++;});
- let r;try{r=await fetch(url,options);}catch(e){if(cycle()===requestCycle)updateUsage(v=>{v.failures++;});throw e;}
+ let r;try{r=await fetch(url,options);}catch(e){recordTiming(kind,tick()-started);if(cycle()===requestCycle)updateUsage(v=>{v.failures++;});throw e;}
  if(cycle()===requestCycle)updateUsage(v=>{if(!r.ok)v.failures++;if(r.status===402)v.limited++;if(r.status!==204)v.unknown++;});
  if(r.status===402)quotaStatus();
- let measured=r.status===204;
- const measure=n=>{if(measured)return;measured=true;if(cycle()===requestCycle)updateUsage(v=>{v[type]+=n;v.unknown=Math.max(0,v.unknown-1);});};
+ let measured=r.status===204;if(measured)recordTiming(kind,tick()-started);
+ const measure=n=>{if(measured)return;measured=true;recordTiming(kind,tick()-started);if(cycle()===requestCycle)updateUsage(v=>{v[type]+=n;v.unknown=Math.max(0,v.unknown-1);});};
  const rawText=r.text.bind(r), rawBlob=r.blob.bind(r);
  // Measure decoded bodies only when the existing application consumes them; no extra downloads.
  r.text=async()=>{const t=await rawText();measure(bytes(t));return t;};
@@ -329,12 +360,12 @@ function autoPoll(){if(canPoll()&&Date.now()-lastProbe>=POLL_MS)void fetchLatest
 const originalSave=save;
 const el=(s)=>document.querySelector(s);
 function msg(s,kind){const badge=el('#cloudBadge');if(badge){badge.textContent=s;badge.className='pill '+(kind==='good'?'good':kind==='warn'?'warn':'');}}
-function status(){if(restricted)msg('서비스 제한 (HTTP 402) · 자동 요청 중지','warn');else if(conflict)msg('저장 충돌 · 조치 필요','warn');else if(writing||dirty)msg('공동 저장 중…','warn');else if(session&&rev!==null)msg('공동 DB 저장 완료 · 버전 '+rev,'good');else msg('로그인 필요 · 조회/수정 잠금','warn');}
+function status(){if(restricted)msg('서비스 제한 (HTTP 402) · 자동 요청 중지','warn');else if(conflict)msg('저장 충돌 · 조치 필요','warn');else if(writing)msg('공동 저장 중…','warn');else if(dirty&&lastCloudError)msg('저장 실패 · 수정 내용 유지','warn');else if(dirty)msg('공동 저장 대기','warn');else if(session&&rev!==null)msg('공동 DB 저장 완료 · 버전 '+rev,'good');else msg('로그인 필요 · 조회/수정 잠금','warn');}
 function ensureUrl(u){return String(u||'').trim().replace(/\/$/,'');}
 function headers(extra={}){return {apikey:cfg.key,Authorization:'Bearer '+session.access_token,...extra};}
 async function request(path,options={}){
  const r=await trackedFetch(cfg.url+path,{...options,headers:{...headers(),...(options.headers||{})}});
- if(!r.ok){const t=await r.text();throw Error('공유 서버 '+r.status+': '+t.slice(0,160));}
+ if(!r.ok){const t=await r.text();let code='';try{code=JSON.parse(t).code||''}catch(_){}const e=Error('공유 서버 '+r.status+': '+t.slice(0,160));e.httpStatus=r.status;e.code=code;throw e;}
  return r.status===204?[]:r.json();
 }
 /* Employee photos live in private Supabase Storage; never in shared JSON. */
@@ -430,8 +461,8 @@ async function login(){
  cfg={url:FIXED_URL,key:FIXED_KEY,user};try{localStorage.setItem(CONFIG_KEY,JSON.stringify({user}))}catch(e){}
  try{const r=await trackedFetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:user,password})});
  const data=await r.json();if(r.status===402)throw Error('HTTP 402 · Supabase 서비스 제한. 사용량/결제 상태를 확인하세요.');if(!r.ok||!data.access_token)throw Error(data.msg||data.error_description||'로그인 실패');
- session=data;generation++;conflict=false;dirty=false;await fetchLatest(true);if(rev===null)throw Error('공유 데이터 조회 권한을 확인하지 못했습니다.');start();setView('dashboard');status();alert('공유 데이터에 연결했습니다.');
- }catch(e){session=null;rev=null;db=structuredClone(SEED);view='cloud';lastCloudError=e.message;render();alert('연결 실패: '+e.message)}
+ session=data;generation++;conflict=false;dirty=false;baseline=null;deltaMode='unknown';rev=null;await fetchLatest(true);if(rev===null)throw Error('공유 데이터 조회 권한을 확인하지 못했습니다.');start();setView('dashboard');status();alert('공유 데이터에 연결했습니다.');
+ }catch(e){session=null;rev=null;baseline=null;db=structuredClone(SEED);view='cloud';lastCloudError=e.message;render();alert('연결 실패: '+e.message)}
 }
 async function refreshAuth(){
  if(!session?.refresh_token||restricted)return;
@@ -452,7 +483,7 @@ async function refreshAuth(){
   session=next;lastCloudError='';status();
  }catch(e){
   lastCloudError=String(e?.message||e);
-  if(definitiveAuthError){session=null;rev=null;}
+  if(definitiveAuthError){session=null;rev=null;baseline=null;}
   // On temporary failure, keep current session. A future refresh can retry.
   status();
  }
@@ -469,16 +500,29 @@ async function fetchLatest(force,background=false){
  polling=true;lastProbe=Date.now();
  try{
   if(!force&&rev!==null){
-   const meta=await request('/rest/v1/hr_shared_state?id=eq.1&select=revision',{cache:'no-store',headers:{Accept:'application/json'}});
-   if(!Array.isArray(meta)||meta.length!==1||!Number.isSafeInteger(Number(meta[0].revision)))throw Error('공동 DB 버전을 확인할 수 없습니다.');
-   if(!unchanged())return false;
-   if(Number(meta[0].revision)===rev){lastCloudError='';pollFailures=0;nextProbe=0;return true;}
-  }
+    if(baseline&&deltaMode!=='legacy'){
+      let d=null;try{d=await request('/rest/v1/rpc/hr_delta_read_v1',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_since:initialRev})});deltaMode='active';}catch(e){if(!missingRPC(e))throw e;deltaMode='legacy';}
+      if(!unchanged())return false;
+      if(d){
+        if(d.status==='unchanged'&&Number(d.revision)===initialRev){lastCloudError='';pollFailures=0;nextProbe=0;return true;}
+        if(d.status==='delta'){
+          let next=null;try{if(!Array.isArray(d.changes)||!d.changes.length||d.changes.length>20)throw Error('invalid chain');next=baseline;let r=initialRev;for(const c of d.changes){if(Number(c.revision)!==++r)throw Error('revision gap');next=applyPatch(next,c.patch);}if(r!==Number(d.revision)||!Number.isSafeInteger(r))throw Error('invalid revision');}catch(_){next=null;}
+          if(next&&unchanged()){perf.deltaLoads++;perf.deltaReceived+=bytes(JSON.stringify(d));perf.fullEquivalent+=bytes(JSON.stringify([{data:next,revision:Number(d.revision)}]));baseline=next;db=normalize(jsonCopy(next));rev=Number(d.revision);dirty=false;conflict=false;render();lastCloudError='';pollFailures=0;nextProbe=0;return true;}
+        }
+        if(d.status==='unavailable')throw Error('공동 DB 조회 권한을 확인할 수 없습니다.');
+        perf.fallbacks++; // Missing/oversized/malformed chain: full read, never partially apply.
+      }
+    }
+    if(deltaMode==='legacy'||!baseline){const meta=await request('/rest/v1/hr_shared_state?id=eq.1&select=revision',{cache:'no-store',headers:{Accept:'application/json'}});
+     if(!Array.isArray(meta)||meta.length!==1||!Number.isSafeInteger(Number(meta[0].revision)))throw Error('공동 DB 버전을 확인할 수 없습니다.');
+     if(!unchanged())return false;
+     if(Number(meta[0].revision)===rev){lastCloudError='';pollFailures=0;nextProbe=0;return true;}}
+   }
   const rows=await request('/rest/v1/hr_shared_state?id=eq.1&select=data,revision',{cache:'no-store',headers:{Accept:'application/json'}});
   if(!Array.isArray(rows)||rows.length!==1||!rows[0].data||!Number.isSafeInteger(Number(rows[0].revision)))throw Error('접근 권한이 없거나 DB가 초기화되지 않았습니다.');
   if(!unchanged())return false;
   if(force)restricted=false;
-  const latest=rows[0];if(rev===null||Number(latest.revision)!==rev||force){db=normalize(latest.data);rev=Number(latest.revision);dirty=false;conflict=false;render();}
+  const latest=rows[0];if(rev===null||Number(latest.revision)!==rev||force){baseline=jsonCopy(latest.data);db=normalize(jsonCopy(baseline));rev=Number(latest.revision);dirty=false;conflict=false;render();}
   lastCloudError='';pollFailures=0;nextProbe=0;return true;
  }catch(e){lastCloudError=e.message;pollFailures++;nextProbe=Date.now()+Math.min(300000,POLL_MS*2**Math.min(pollFailures,4));if(force)alert('불러오기 실패: '+e.message);return false;}
  finally{polling=false;status();}
@@ -487,16 +531,27 @@ async function push(explicit=false){
  if(writing||conflict||!session||rev===null||(restricted&&!explicit))return;
  writing=true;status();
  try{
-  while(dirty&&!conflict){dirty=false;const snapshot=structuredClone(db),expected=rev;
-   const rows=await request('/rest/v1/hr_shared_state?id=eq.1&revision=eq.'+expected+'&select=revision',{method:'PATCH',headers:{'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({data:snapshot,revision:expected+1,updated_at:new Date().toISOString()})});
-   if(!Array.isArray(rows)||rows.length!==1){conflict=true;dirty=true;lastCloudError='다른 사용자가 먼저 저장했습니다. JSON 백업 후 공유 데이터를 재조회하세요.';break;}
-   rev=Number(rows[0].revision);lastCloudError='';if(explicit)restricted=false;
-  }
+  while(dirty&&!conflict){dirty=false;const snapshot=jsonCopy(db),expected=rev,gen=generation;
+    const body=JSON.stringify({data:snapshot,revision:expected+1,updated_at:new Date().toISOString()});
+    let result=null, usedDelta=false, patch=baseline?makePatch(baseline,snapshot):null;
+    const payload=patch?JSON.stringify({p_expected:expected,p_patch:patch}):'';
+    if(patch&&patch.length===0){perf.skippedSaves++;continue;}
+    if(patch&&patch.length<=MAX_OPS&&bytes(payload)<=MAX_PATCH_BYTES&&bytes(payload)<bytes(body)&&deltaMode!=='legacy'){
+      try{result=await request('/rest/v1/rpc/hr_delta_save_v1',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});deltaMode='active';usedDelta=true;}catch(e){if(!missingRPC(e))throw e;deltaMode='legacy';}
+    }
+    if(generation!==gen||!session)return;
+    if(!usedDelta){const rows=await request('/rest/v1/hr_shared_state?id=eq.1&revision=eq.'+expected+'&select=revision',{method:'PATCH',headers:{'Content-Type':'application/json',Prefer:'return=representation'},body});result=Array.isArray(rows)&&rows.length===1?{status:'saved',revision:rows[0].revision}:{status:'conflict'};}
+    if(generation!==gen||!session)return;
+    if(result?.status==='conflict'){conflict=true;dirty=true;lastCloudError='다른 사용자가 먼저 저장했습니다. JSON 백업 후 공유 데이터를 재조회하세요.';break;}
+    if(result?.status!=='saved'||Number(result.revision)!==expected+1)throw Error('공동 DB 저장 응답 버전을 확인할 수 없습니다.');
+    if(usedDelta){perf.deltaSaves++;perf.deltaSent+=bytes(payload);perf.fullEquivalentSent+=bytes(body);}else perf.fullSaves++;
+    baseline=snapshot;rev=Number(result.revision);lastCloudError='';if(explicit)restricted=false;
+   }
  }catch(e){dirty=true;lastCloudError=e.message;}
  finally{writing=false;status();if(conflict)alert('공동 편집 충돌이 발생했습니다. 현재 내용을 JSON으로 백업하고 공유 데이터를 다시 불러온 뒤 변경을 적용하세요.');else if(dirty)alert('공유 저장 실패: '+lastCloudError+'\n인터넷 연결을 확인하고 [현재 내용 저장]을 다시 누르세요.');}
 }
-save=function(){if(!session||rev===null){alert('로그인 후 공동 저장이 가능합니다.');return false;}const ok=originalSave();if(!ok)return false;editEpoch++;dirty=true;push(manualSave);status();return true;};
-function logout(){if((dirty||writing)&&!confirm('공유 서버에 반영되지 않은 변경이 있을 수 있습니다. JSON 백업을 먼저 내려받으세요. 그래도 로그아웃합니까?'))return;generation++;session=null;rev=null;dirty=false;conflict=false;clearInterval(syncTimer);clearInterval(refreshTimer);db=structuredClone(SEED);view='cloud';render();}
+save=function(){if(!session||rev===null){alert('로그인 후 공동 저장이 가능합니다.');return false;}if(manualSave&&!dirty&&!writing&&!conflict&&!restricted&&baseline){const current=jsonCopy(db),base=jsonCopy(baseline);delete current.lastSaved;delete base.lastSaved;if(same(current,base)){perf.skippedSaves++;status();alert('변경된 내용이 없어 저장 요청을 생략했습니다.');return false;}}const ok=originalSave();if(!ok)return false;editEpoch++;dirty=true;push(manualSave);status();return true;};
+function logout(){if((dirty||writing)&&!confirm('공유 서버에 반영되지 않은 변경이 있을 수 있습니다. JSON 백업을 먼저 내려받으세요. 그래도 로그아웃합니까?'))return;generation++;session=null;rev=null;baseline=null;deltaMode='unknown';dirty=false;conflict=false;clearInterval(syncTimer);clearInterval(refreshTimer);db=structuredClone(SEED);view='cloud';render();}
 // Save the current state once again when user manually presses Save.
 el('#saveNow')?.addEventListener('click',()=>{manualSave=true;setTimeout(()=>{manualSave=false;},0);},true);
 // Avoid replacing a user's active input while typing; manual refresh remains available.
@@ -7294,7 +7349,7 @@ function scan(state){
  const menu=[...document.querySelectorAll('.sidebar .nav[data-view]')];add('프로그램','중복 메뉴 식별값',menu.length-new Set(menu.map(x=>x.dataset.view)).size,'메뉴 연결 식별값 검사');
  add('프로그램','현재 세션 실행 오류',events.length,'페이지를 연 이후 감지된 오류(최근 최대 50건)','error');
  const cloud=window.__hrHealthCloud?.()||{connected:!!window.__hrCloudConnected?.(),ready:!!window.__hrMonthCloud?.ready?.()};
- return {at:new Date().toLocaleString('ko-KR'),egress:window.__hrEgressUsage?.snapshot(),checks,mismatches,flowDiff,events:events.slice(),stats:{employees:employees.length,active:employees.filter(e=>e.status!=='퇴사').length,history:hist.length,snapshots:snaps.length,menus:menu.length},cloud};
+ return {at:new Date().toLocaleString('ko-KR'),egress:window.__hrEgressUsage?.snapshot(),performance:window.__hrPerfSnapshot?.(),checks,mismatches,flowDiff,events:events.slice(),stats:{employees:employees.length,active:employees.filter(e=>e.status!=='퇴사').length,history:hist.length,snapshots:snaps.length,menus:menu.length},cloud};
 }
 function cloudLabel(c){return c.restricted?['서비스 제한 (402)','bad']:c.conflict?['저장 충돌','bad']:c.hasError?['연결·저장 오류','bad']:!c.connected?['미연결','warn']:c.writing?['저장 중','warn']:c.dirty?['저장 대기','warn']:c.polling?['동기화 중','warn']:c.ready?['연결 정상','ok']:['상태 확인 필요','warn'];}
 function egressHtml(u){if(!u)return '';const sum=u.db+u.storage+u.auth+u.other,gb=n=>(n/1e9).toFixed(3),limit=5, official=u.official, local=sum/1e9;
@@ -7302,8 +7357,12 @@ function egressHtml(u){if(!u)return '';const sum=u.db+u.storage+u.auth+u.other,g
  const color=u.restricted||(official!==null&&official>=5)||local>=5?'bad':(official===null||official>=4||local>=4)?'warn':'ok';
  return `<section class="panel hr-egress"><div class="report-head"><div><h2>데이터 전송량 점검 (Egress)</h2><p class="hint">이 브라우저의 ${safe(u.cycle)} 이후 측정 가능한 응답 본문 용량 추정치 · 30초 버전 확인 방식</p></div><a class="btn" href="https://supabase.com/dashboard/org/_/usage" target="_blank" rel="noopener noreferrer">Supabase 사용량 확인</a></div><div class="notice"><b class="hr-health-tag ${color}">${safe(level)}</b> · 공식 무료 일반 전송량 한도 5GB (캐시 전송량은 별도)</div><div class="hr-health-grid">${[['이 브라우저 추정량',gb(sum)+' GB'],['버전 확인',u.versionChecks+'회'],['전체 DB 조회',u.fullLoads+'회'],['HTTP 402 감지',u.limited+'회']].map(([a,b])=>`<div class="hr-health-stat"><span>${safe(a)}</span><strong>${safe(b)}</strong></div>`).join('')}</div><p>DB ${gb(u.db)} GB · 파일 저장소 ${gb(u.storage)} GB · 인증 ${gb(u.auth)} GB · 총 요청 ${u.requests}회 · 실패 ${u.failures}회 · 미측정 응답 ${u.unknown}회</p><div class="toolbar"><label>공식 누적량 직접 입력 (GB)<input id="hrEgressOfficial" type="number" min="0" step="0.01" placeholder="예: 2.5" value="${official===null?'':safe(official)}"></label><button class="btn primary" id="hrEgressApply" type="button">입력값 반영</button><button class="btn" id="hrEgressClear" type="button">입력값 지우기</button></div><p class="hint">공식 입력값 ${official===null?'없음':safe(official)+' GB · '+safe(new Date(u.officialAt).toLocaleString('ko-KR'))} · 실제 청구량은 Supabase Usage에서 확인하세요. 이 브라우저 추정량은 압축 전 응답 본문 기준이며 다른 PC, 캐시 구분, 헤더 및 미측정 응답은 포함하지 않습니다. 15일 한국시간 기준으로 로컬 집계를 구분합니다(공식 초기화 시각과 다를 수 있음). 입력값은 자동 갱신되지 않습니다.</p><p class="hint">${u.storageAvailable?'숫자 집계만 이 브라우저에 보관합니다.':'브라우저 저장이 제한되어 이번 세션 내 추정치만 표시합니다.'} 조회·점검 기능은 공동 DB에 별도 자료를 저장하지 않습니다.</p></section>`;
 }
+function performanceHtml(p){if(!p)return '';const ms=n=>n==null?'미측정':Math.round(n)+'ms', kb=n=>(n/1024).toFixed(1)+' KiB', avg=x=>x?.count?ms(x.total/x.count):'미측정', pct=(a,b)=>b?((1-a/b)*100).toFixed(1)+'%':'미측정';
+ const mode=p.mode==='active'?'변경분 동기화 활성':p.mode==='legacy'?'기존 방식 (SQL 적용 후 다시 로그인)':'변경분 기능 확인 전';
+ return `<section class="panel hr-performance"><div class="report-head"><div><h2>성능 점검 · 변경분 동기화</h2><p class="hint">현재 페이지에서 실제 발생한 요청만 측정 · 추가 통신 없음 · 화면 이동 시점에 갱신</p></div></div><div class="notice"><b>${safe(mode)}</b> · 30초 주기 유지 · 최초 로그인 및 이력 누락 시 전체 조회</div><div class="hr-health-grid">${[['최근 화면 처리',ms(p.view.last)],['변경분 조회',p.deltaLoads+'회'],['변경분 저장',p.deltaSaves+'회'],['전체 전환(이력 누락 등)',p.fallbacks+'회']].map(([a,b])=>`<div class="hr-health-stat"><span>${safe(a)}</span><strong>${safe(b)}</strong></div>`).join('')}</div><div class="tablewrap"><table><thead><tr><th>측정 항목</th><th>횟수</th><th>최근</th><th>평균</th><th>최대</th></tr></thead><tbody>${[['화면 전환 처리 (동기 렌더)',p.view],['버전/변경분 조회',p.requests.deltaRead],['기존 버전 확인',p.requests.version],['전체 자료 조회',p.requests.fullRead],['변경분 저장',p.requests.deltaSave],['전체 자료 저장',p.requests.fullSave],['파일 요청',p.requests.storage],['인증 요청',p.requests.auth]].map(([a,x])=>`<tr><td>${safe(a)}</td><td>${x?.count||0}</td><td>${ms(x?.last)}</td><td>${avg(x)}</td><td>${x?.count?ms(x.max):'미측정'}</td></tr>`).join('')}</tbody></table></div><p>변경분 다운로드 ${kb(p.deltaReceived)} / 동일 변경의 전체 조회 추정 ${kb(p.fullEquivalent)} · 절감 추정 ${pct(p.deltaReceived,p.fullEquivalent)}</p><p>변경분 업로드 ${kb(p.deltaSent)} / 전체 저장 요청 추정 ${kb(p.fullEquivalentSent)} · 절감 추정 ${pct(p.deltaSent,p.fullEquivalentSent)}</p><p>변경 없는 저장 생략 ${p.skippedSaves}회 · 전체 저장 ${p.fullSaves}회 · 현재 전체 JSON ${kb(p.baselineBytes)}</p><p class="hint">전송량은 압축 전 JSON 기준이며 공식 청구량이 아닙니다. 화면 처리 시간은 JavaScript 실행 시간이며 브라우저 실제 표시 완료나 네트워크를 포함하지 않습니다. 요청 시간은 응답 본문을 읽을 때까지의 시간(실패 포함)입니다. 업로드 절감은 Egress 절감과 별개입니다. 수치는 현재 페이지에만 보관되며 새로고침 시 초기화됩니다.</p></section>`;
+}
 function html(r){const good=r.checks.filter(x=>x.status==='정상').length, bad=r.checks.filter(x=>x.status==='오류').length,warn=r.checks.length-good-bad;const tag=s=>`<span class="hr-health-tag ${s==='정상'?'ok':s==='오류'?'bad':'warn'}">${safe(s)}</span>`;
- return egressHtml(r.egress)+`<section class="panel hr-health"><div class="report-head"><div><h2>시스템 상태 점검</h2><p class="hint">현재 불러온 자료를 조회 전용으로 검사합니다. 점검 결과는 공동 DB를 변경하지 않습니다.</p></div><div class="toolbar"><button class="btn primary" id="hrHealthRun">전체 상태 다시 점검</button><button class="btn" id="hrHealthExport">점검 결과 저장</button></div></div><div class="hr-health-grid">${[['정상',good,'ok'],['확인 필요',warn,'warn'],['오류',bad,'bad'],['공동 DB',cloudLabel(r.cloud)[0],cloudLabel(r.cloud)[1]]].map(([n,v,c])=>`<div class="hr-health-stat ${c}"><span>${n}</span><strong>${safe(v)}</strong></div>`).join('')}</div><p class="hint">점검 시각 ${safe(r.at)} · 등록 ${r.stats.employees}명 / 현재 ${r.stats.active}명 / 연혁 ${r.stats.history}건 / 월말 ${r.stats.snapshots}건 / 메뉴 ${r.stats.menus}개</p><div class="notice">저장 상태: ${safe(byId('cloudBadge')?.textContent||'확인 불가')} · 이 화면은 실제 저장, 삭제, 복원 또는 프린터 출력까지 자동 실행하는 기능이 아닙니다.</div><div class="tablewrap"><table><thead><tr><th>구분</th><th>점검 항목</th><th>상태</th><th>건수</th><th>점검 기준</th></tr></thead><tbody>${r.checks.map(x=>`<tr><td>${safe(x.group)}</td><td><b>${safe(x.title)}</b></td><td>${tag(x.status)}</td><td>${x.count}</td><td>${safe(x.detail)}</td></tr>`).join('')}</tbody></table></div></section><section class="panel"><h2>월별 인원 차이 상세</h2>${r.mismatches.length?`<div class="tablewrap"><table><thead><tr><th>기준월</th><th>전체 인원</th><th>조직별 합계</th><th>차이(조직-전체)</th></tr></thead><tbody>${r.mismatches.map(x=>`<tr><td>${safe(x.month)}</td><td>${x.total}</td><td>${x.sum}</td><td>${x.sum-x.total}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">발견된 차이 없음</p>'}<p class="hint">실제 조직별 원자료를 확인하기 전에는 차이를 임의로 조정하지 않습니다.</p></section><section class="panel"><h2>실행 오류 기록</h2>${r.events.length?r.events.map(e=>`<p>${safe(e.at)} · ${safe(e.type)}</p>`).join(''):'<p class="hint">이 페이지를 연 이후 감지된 오류가 없습니다.</p>'}<p class="hint">기록에는 오류 종류 및 시각만 포함되며 직원 정보나 오류 원문은 저장하지 않습니다.</p></section>`;
+ return egressHtml(r.egress)+performanceHtml(r.performance)+`<section class="panel hr-health"><div class="report-head"><div><h2>시스템 상태 점검</h2><p class="hint">현재 불러온 자료를 조회 전용으로 검사합니다. 점검 결과는 공동 DB를 변경하지 않습니다.</p></div><div class="toolbar"><button class="btn primary" id="hrHealthRun">전체 상태 다시 점검</button><button class="btn" id="hrHealthExport">점검 결과 저장</button></div></div><div class="hr-health-grid">${[['정상',good,'ok'],['확인 필요',warn,'warn'],['오류',bad,'bad'],['공동 DB',cloudLabel(r.cloud)[0],cloudLabel(r.cloud)[1]]].map(([n,v,c])=>`<div class="hr-health-stat ${c}"><span>${n}</span><strong>${safe(v)}</strong></div>`).join('')}</div><p class="hint">점검 시각 ${safe(r.at)} · 등록 ${r.stats.employees}명 / 현재 ${r.stats.active}명 / 연혁 ${r.stats.history}건 / 월말 ${r.stats.snapshots}건 / 메뉴 ${r.stats.menus}개</p><div class="notice">저장 상태: ${safe(byId('cloudBadge')?.textContent||'확인 불가')} · 이 화면은 실제 저장, 삭제, 복원 또는 프린터 출력까지 자동 실행하는 기능이 아닙니다.</div><div class="tablewrap"><table><thead><tr><th>구분</th><th>점검 항목</th><th>상태</th><th>건수</th><th>점검 기준</th></tr></thead><tbody>${r.checks.map(x=>`<tr><td>${safe(x.group)}</td><td><b>${safe(x.title)}</b></td><td>${tag(x.status)}</td><td>${x.count}</td><td>${safe(x.detail)}</td></tr>`).join('')}</tbody></table></div></section><section class="panel"><h2>월별 인원 차이 상세</h2>${r.mismatches.length?`<div class="tablewrap"><table><thead><tr><th>기준월</th><th>전체 인원</th><th>조직별 합계</th><th>차이(조직-전체)</th></tr></thead><tbody>${r.mismatches.map(x=>`<tr><td>${safe(x.month)}</td><td>${x.total}</td><td>${x.sum}</td><td>${x.sum-x.total}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">발견된 차이 없음</p>'}<p class="hint">실제 조직별 원자료를 확인하기 전에는 차이를 임의로 조정하지 않습니다.</p></section><section class="panel"><h2>실행 오류 기록</h2>${r.events.length?r.events.map(e=>`<p>${safe(e.at)} · ${safe(e.type)}</p>`).join(''):'<p class="hint">이 페이지를 연 이후 감지된 오류가 없습니다.</p>'}<p class="hint">기록에는 오류 종류 및 시각만 포함되며 직원 정보나 오류 원문은 저장하지 않습니다.</p></section>`;
 }
 function install(){const navs=document.querySelector('.sidebar .navs'),folder=[...navs.querySelectorAll('.nav-folder')].find(f=>f.querySelector('.folder-head')?.textContent.includes('시스템 관리')),root=folder?.querySelector('.folder-items');if(!root)return;let b=navs.querySelector('[data-view="'+PAGE+'"]');if(!b){b=document.createElement('button');b.type='button';b.className='nav';b.dataset.view=PAGE;b.textContent='시스템 상태 점검';b.addEventListener('click',()=>setView(PAGE));const admin=root.querySelector('[data-view="menuManagement"]');root.insertBefore(b,admin||null);}}
 install();names[PAGE]=['시스템 상태 점검','자료 누락·인원 차이·저장 상태·실행 오류를 조회합니다.'];
@@ -7423,5 +7482,8 @@ function open(id){
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-hr-cancel-exit]');if(b){ev.preventDefault();open(b.dataset.hrCancelExit);}});
 addButtons();
 })();
+</script>
+<script id="hrDeltaPerfViewV1">
+(function(){const prior=setView;setView=function(){const start=performance.now();try{return prior.apply(this,arguments);}finally{window.__hrPerfView?.(performance.now()-start);}};})();
 </script>
 </body></html>
