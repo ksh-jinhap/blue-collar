@@ -894,7 +894,7 @@ const oldMassExit=window.applyEmployeeMassEdit;
 window.applyEmployeeMassEdit=function(){const choice=document.getElementById('mass_status')?.value;const selected=[...empSelected];const before=new Map(selected.map(id=>[id,db.employees.find(e=>String(e.id)===id)?.status]));oldMassExit();if(choice==='퇴사'||choice==='재직'||choice==='휴직'){let n=0;for(const id of selected){const e=db.employees.find(x=>String(x.id)===id);if(e&&before.get(id)!==e.status){if(e.status==='퇴사')e.exit_date=today();else if(before.get(id)==='퇴사')e.exit_date='';n++}}if(n)save()}};
 // Month-to-date departure metric reflects actual exit dates, not cumulative departures.
 function currentMonthExits(){const m=today().slice(0,7);return db.employees.filter(e=>e.status==='퇴사'&&exitDate(e).startsWith(m)).sort((a,b)=>dateFirstEmployeeSort(a,b,'exit'))}
-function thisMonthExitPanel(){const list=currentMonthExits();return `<section class="panel"><h2>당월 퇴사자 <span class="muted">${list.length}명 · ${today().slice(0,7)}</span></h2><div class="tablewrap"><table><thead><tr><th>이름</th><th>부서</th><th>입사일</th><th>퇴사일</th><th>근속기간</th></tr></thead><tbody>${list.map(e=>`<tr><td>${esc(e.name)}</td><td>${esc(e.department)}</td><td>${esc(e.hire_date)}</td><td>${esc(exitDate(e)||'미기록')}</td><td>${esc(durationOf(e))}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">당월 퇴사자가 없습니다.</td></tr>'}</tbody></table></div></section>`}
+function thisMonthExitPanel(){const list=currentMonthExits();return `<section class="panel"><h2>당월 퇴사자 <span class="muted">${list.length}명 · ${today().slice(0,7)}</span></h2><div class="tablewrap"><table><thead><tr><th>이름</th><th>부서</th><th>입사일</th><th>퇴사일</th><th>근속기간</th><th>퇴사사유</th></tr></thead><tbody>${list.map(e=>`<tr><td>${esc(e.name)}</td><td>${esc(e.department)}</td><td>${esc(e.hire_date)}</td><td>${esc(exitDate(e)||'미기록')}</td><td>${esc(durationOf(e))}</td><td>${esc(e.exit_reason||e.scheduled_exit_reason||'미기록')}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">당월 퇴사자가 없습니다.</td></tr>'}</tbody></table></div></section>`}
 const oldSummaryCardsExit=summaryCards;
 summaryCards=function(){return oldSummaryCardsExit().replace('현재 운영 인원','현재 인원').replace('퇴사 누계', '당월 퇴사자').replace('등록된 전체 퇴사 인원','해당 월 퇴사일 기준').replace(/(<div class="label">당월 퇴사자<\/div><div class="num[^>]*>)\s*[^<]*/, '$1'+fmt(currentMonthExits().length))};
 const oldDashboardExits=dashboard;
@@ -6536,6 +6536,8 @@ executiveView=function(){
   if(key>now.slice(0,7))return {hires:null,exits:null,source:'아직 도래하지 않은 월'};
   const saved=(db.snapshots||[]).find(s=>Number(s.year)===Number(planYear)&&Number(s.month)===Number(planMonth));
   const num=v=>Number.isFinite(Number(v))?Number(v):0;
+  const finalized=window.__hrConfirmed2026?.flow(planYear,planMonth);
+  if(finalized)return {hires:Number(finalized.hires),exits:Number(finalized.exits),source:'\uc7ac\ud655\uc815\ub41c \uc6d4\ubcc4 \uc2e4\uc801'};
   if(saved?.flow_units&&typeof saved.flow_units==='object'){
    const items=Object.values(saved.flow_units);
    return {hires:items.reduce((a,v)=>a+num(v?.hires),0),exits:items.reduce((a,v)=>a+num(v?.exits),0),source:'저장된 월별 입퇴사 실적'};
@@ -6728,12 +6730,12 @@ executiveView=function(){
   // Only create a missing dated employee roster; existing current-month lists keep their original markup.
   function makeRoster(kind){
    const hire=kind==='hire',records=employees.filter(e=>{const d=hire?date(e):departed(e);return validDate(d)&&d.slice(0,7)===monthKey;});
-   const cols=hire?['이름','법인','부서','입사일']:['이름','부서','입사일','퇴사일','근속기간'];
+   const cols=hire?['이름','법인','부서','입사일']:['이름','부서','입사일','퇴사일','근속기간','퇴사사유'];
    const normalizedDate=v=>{const t=String(v||'').trim();if(/^\d{8}$/.test(t))return t.slice(0,4)+'-'+t.slice(4,6)+'-'+t.slice(6,8);return t.replace(/^(\d{4})[.\/]([0-9]{1,2})[.\/]([0-9]{1,2})[.]?$/,(_,y,m,d)=>y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0'));};
    const tenure=e=>{const latest=employees.find(x=>String(x.id)===String(e.id)||!!(x.employee_no&&e.employee_no&&String(x.employee_no)===String(e.employee_no)))||e;
     const start=normalizedDate(latest.hire_date||e.hire_date),end=normalizedDate(departed(latest)||departed(e));
     return (typeof durationOf==='function'?durationOf({...e,...latest,hire_date:start,exit_date:end}):'')||window.hrFormatTenureDays?.(start,end)||'확인 필요';};
-   const values=e=>hire?[e.name,e.corporation,e.department,date(e)]:[e.name,e.department,date(e),departed(e),tenure(e)];
+   const values=e=>hire?[e.name,e.corporation,e.department,date(e)]:[e.name,e.department,date(e),departed(e),tenure(e),e.exit_reason||e.scheduled_exit_reason||'\ubbf8\uae30\ub85d'];
    const section=document.createElement('section');section.className='panel';
    section.innerHTML='<h2>당월 '+(hire?'입사자':'퇴사자')+' <span class="muted">'+records.length+'명 · '+monthKey+'</span></h2>'+
     '<p class="hint">직원별 등록일자 기준 참고 명단 · 과거 삭제된 직원은 포함되지 않습니다.</p>'+
@@ -7107,17 +7109,18 @@ executiveView=function(){
  const reference={date:'2026-12-01',total:581};
  const month=(y,m)=>Number(y)+'-'+String(Number(m)).padStart(2,'0');
  const find=(y,m)=>(db.snapshots||[]).filter(s=>Number(s.year)===Number(y)&&Number(s.month)===Number(m));
- const saved=()=>Object.keys(expected).every(k=>{const x=db.hr_confirmed_monthly_2026?.[k];return x&&x.hires===expected[k].hires&&x.exits===expected[k].exits&&x.total===expected[k].total;})&&db.hr_confirmed_today_20261201?.total===581;
- window.__hrConfirmed2026={expected,reference,saved,month,find,flow:(y,m)=>{const k=month(y,m);return expected[k]||null;},head:(y,m)=>{const k=month(y,m);return expected[k]?.total??null;}};
+ const saved=()=>Object.keys(expected).every(k=>{const x=db.hr_confirmed_monthly_2026?.[k];return x&&Number.isInteger(Number(x.hires))&&Number.isInteger(Number(x.exits))&&Number.isInteger(Number(x.total));});
+ const authoritative=(y,m)=>{const k=month(y,m),r=db.hr_monthly_exit_reconfirms_v1?.[k],stored=db.hr_confirmed_monthly_2026?.[k];return r||stored||expected[k]||null;};
+ window.__hrConfirmed2026={expected,reference,saved,month,find,flow:(y,m)=>{const a=authoritative(y,m);return a&&Number.isFinite(Number(a.hires))&&Number.isFinite(Number(a.exits))?{hires:Number(a.hires),exits:Number(a.exits)}:null;},head:(y,m)=>{const a=authoritative(y,m);return a&&Number.isFinite(Number(a.total))?Number(a.total):null;}};
  // A day-specific authoritative figure, not a fabricated finalized December month-end.
  const live=hrLiveMonthSnapshot;
- hrLiveMonthSnapshot=function(y,m){const s=live(y,m);if(!s)return s;const t=hrTodayKst();if(t.year===2026&&t.month===12&&t.day===1){s.actual_roster_total=s.total;s.total=reference.total;s.hr_as_of_day=reference.date;s.hr_final_source='2026-12-01 확정 기준 인원';}return s;};
+ hrLiveMonthSnapshot=function(y,m){const s=live(y,m);if(!s)return s;const t=hrTodayKst();if(t.year===2026&&t.month===12&&t.day===1){s.actual_roster_total=s.total;s.total=Number(db.hr_confirmed_today_20261201?.total??reference.total);s.hr_as_of_day=reference.date;s.hr_final_source='2026-12-01 확정 기준 인원';}return s;};
  // Preserve prior data and provide a deliberate cloud-sync-aware one-time confirmation.
  function panel(){const existing=find(2026,10),nov=find(2026,11),valid=existing.length===1&&nov.length===1;
  const sum=s=>Object.values(s?.units||{}).reduce((n,v)=>n+Number(v||0),0);
- const rows=[['2026-10',574,11,12,existing[0]],['2026-11',581,12,5,nov[0]]].map(([key,total,hires,exits,s])=>`<tr><td>${key}</td><td>${s?Number(s.total):'기록 없음'}</td><td><b>${total}</b></td><td>${hires}</td><td>${exits}</td><td>${s?sum(s):'—'}</td></tr>`).join('');
- return `<section class="hr-final-confirm" id="hrFinalCounts2026Panel"><h3>2026년 10~11월 최종 확정 수치 · 12월 1일 현재 기준</h3><p class="hr-recon-hint">10월 입사 11명·퇴사 12명·월말 574명, 11월 입사 12명·퇴사 5명·월말 581명, 12월 1일 현재 581명. <b>계약직 포함 / 구축 이전 퇴사자 포함.</b> 수치는 보고서에 즉시 적용됩니다. 운영 공동 DB에 영구 저장하려면 아래 버튼으로 확정해야 합니다.</p><div class="tablewrap"><table><thead><tr><th>기준월</th><th>현재 스냅샷 전체</th><th>확정 전체</th><th>확정 입사</th><th>확정 퇴사</th><th>조직별 합계(기존)</th></tr></thead><tbody>${rows}</tbody></table></div><p class="hr-recon-hint">12월 1일 현재 <b>581명</b>은 일자 기준 확인값이며, 12월 말 확정 인원으로 저장하지 않습니다. 조직별 합계는 변경하지 않아 확정 전체와 차이가 있을 수 있습니다.</p><p class="${saved()?'hr-recon-hint':'warn'}">${saved()?'공동 데이터에 확정 수치가 기록되어 있습니다. 상단 공동 DB 저장 상태도 확인하세요.':'확정 수치의 공동 DB 저장이 아직 확인되지 않았습니다.'}</p><button class="btn primary" type="button" data-hr-final-save ${!valid?'disabled':''}>${saved()?'확정값 다시 확인·저장':'확정값을 공동 DB에 저장'}</button>${!valid?'<p class="warn">10월·11월 월말 기록이 정확히 각 1건 있어야 합니다. 없거나 중복된 경우 자동 생성·수정을 차단했습니다.</p>':''}</section>`;}
- function write(){if(!window.__hrCloudConnected?.())return alert('공동 DB 연결 후 저장할 수 있습니다.');if(window.__hrMonthCloud?.ready&&!window.__hrMonthCloud.ready())return alert('공동 DB가 동기화 중입니다. 저장 완료 후 다시 시도하세요.');
+ const rows=[['2026-10',existing[0]],['2026-11',nov[0]]].map(([k,s])=>{const [y,m]=k.split('-').map(Number),v=authoritative(y,m)||expected[k];return [k,v.total,v.hires,v.exits,s];}).map(([key,total,hires,exits,s])=>`<tr><td>${key}</td><td>${s?Number(s.total):'기록 없음'}</td><td><b>${total}</b></td><td>${hires}</td><td>${exits}</td><td>${s?sum(s):'—'}</td></tr>`).join('');
+ return `<section class="hr-final-confirm" id="hrFinalCounts2026Panel"><h3>2026년 10~11월 최종 확정 수치 · 12월 1일 현재 기준</h3><p class="hr-recon-hint">2026년 10·11월 최초 확정값을 기준으로 합니다. 뒤늦은 퇴사는 [퇴사자] 명단에서 선택월 재확정으로 반영합니다. <b>계약직 포함 / 구축 이전 퇴사자 포함.</b> 수치는 보고서에 즉시 적용됩니다. 운영 공동 DB에 영구 저장하려면 아래 버튼으로 확정해야 합니다.</p><div class="tablewrap"><table><thead><tr><th>기준월</th><th>현재 스냅샷 전체</th><th>확정 전체</th><th>확정 입사</th><th>확정 퇴사</th><th>조직별 합계(기존)</th></tr></thead><tbody>${rows}</tbody></table></div><p class="hr-recon-hint">12월 1일 기준 <b>${Number(db.hr_confirmed_today_20261201?.total??reference.total)}명</b>은 일자 기준 확인값이며, 12월 말 확정 인원으로 저장하지 않습니다. 조직별 합계는 변경하지 않아 확정 전체와 차이가 있을 수 있습니다.</p><p class="${saved()?'hr-recon-hint':'warn'}">${saved()?'공동 데이터에 확정 수치가 기록되어 있습니다. 상단 공동 DB 저장 상태도 확인하세요.':'확정 수치의 공동 DB 저장이 아직 확인되지 않았습니다.'}</p><button class="btn primary" type="button" data-hr-final-save ${!valid?'disabled':''}>${saved()?'확정값 다시 확인·저장':'확정값을 공동 DB에 저장'}</button>${!valid?'<p class="warn">10월·11월 월말 기록이 정확히 각 1건 있어야 합니다. 없거나 중복된 경우 자동 생성·수정을 차단했습니다.</p>':''}</section>`;}
+ function write(){if(Object.keys(expected).some(k=>db.hr_confirmed_monthly_2026?.[k]||db.hr_monthly_exit_reconfirms_v1?.[k]))return alert('\uac00\uc885 \ud655\uc815\ub41c \uc6d4\ub9d0 \uc778\uc6d0\uc740 [\ud1f4\uc0ac\uc790] \uba85\ub2e8\uc5d0\uc11c \uc120\ud0dd\uc6d4\uc744 \uc7ac\ud655\uc815\ud574 \uc8fc\uc138\uc694.');if(!window.__hrCloudConnected?.())return alert('공동 DB 연결 후 저장할 수 있습니다.');if(window.__hrMonthCloud?.ready&&!window.__hrMonthCloud.ready())return alert('공동 DB가 동기화 중입니다. 저장 완료 후 다시 시도하세요.');
  const october=find(2026,10),november=find(2026,11);if(october.length!==1||november.length!==1)return alert('10월·11월 월말 기록이 각각 정확히 한 건인지 확인해야 합니다. 저장하지 않았습니다.');
  if(!confirm('확정 수치 저장\n2026-10: 입사 11 / 퇴사 12 / 월말 574\n2026-11: 입사 12 / 퇴사 5 / 월말 581\n2026-12-01: 현재 581\n\n직원별 기록, 기존 부서별 수치, 다른 월은 변경하지 않습니다. 기존 스냅샷은 백업됩니다. 계속하시겠습니까?'))return;
  const now=new Date().toISOString(), originals=[october[0],november[0]];
@@ -7495,5 +7498,198 @@ addButtons();
 </script>
 <script id="hrDeltaPerfViewV1">
 (function(){const prior=setView;setView=function(){const start=performance.now();try{return prior.apply(this,arguments);}finally{window.__hrPerfView?.(performance.now()-start);}};})();
+</script>
+<script id="hrMonthlyExitReconfirmationV2">
+(function(){
+ 'use strict';
+ const K={
+ title:'\ud1f4\uc0ac\uc790 \uba85\ub2e8 \uc7ac\ud655\uc815',
+ intro:'\uc120\ud0dd\ud55c \uc6d4\uc758 \ud1f4\uc0ac\uc790\ub97c \ud655\uc778\ud558\uace0 \uc6d4\ub9d0 \uc778\uc6d0 \ubc0f \uc778\ub825\uc99d\uac10\uc744 \ub2e4\uc2dc \ud655\uc815\ud569\ub2c8\ub2e4.',
+ noDouble:'\uc774\ubbf8 \ubc18\uc601\ub41c \uc778\uc6d0\uc740 \uc911\ubcf5 \ucc28\uac10\ud558\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4.',
+ month:'\ud655\uc815 \uae30\uc900\uc6d4',beforeExits:'\uae30\uc874 \ud655\uc815 \ud1f4\uc0ac',beforeHead:'\uae30\uc874 \uc6d4\ub9d0 \uc778\uc6d0',
+ afterExits:'\uc7ac\ud655\uc815 \ud6c4 \ud1f4\uc0ac',afterHead:'\uc7ac\ud655\uc815 \ud6c4 \uc6d4\ub9d0 \uc778\uc6d0',confirm:'\ub2e4\uc2dc \ud655\uc815\ud558\uace0 \ub36e\uc5b4\uc4f0\uae30',
+ roster:'\ud1f4\uc0ac\uc790\ubcc4 \ucd94\uac00 \ubc18\uc601 \uc5ec\ubd80',date:'\ud1f4\uc0ac\uc77c',name:'\uc131\uba85',no:'\uc0ac\ubc88',dept:'\ubd80\uc11c',
+ add:'\ucd94\uac00 \ubc18\uc601',old:'\uae30\uc874 \ubc18\uc601',check:'\ud655\uc778 \ud544\uc694',empty:'\ub2f9\uc6d4 \uae30\ub85d\uc774 \uc5c6\uc2b5\ub2c8\ub2e4.',
+ noSnap:'\uc6d4\ub9d0 \ud655\uc815 \uc790\ub8cc\uac00 \uc5c6\uc5b4 \uc7ac\ud655\uc815\ud560 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4.',past:'\uc9c0\ub09c \uc6d4\uc758 \ud655\uc815 \uae30\ub85d\ub9cc \uc7ac\ud655\uc815\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.',
+ caution:'\uc774 \uc9c1\uc6d0\uc774 \uae30\uc874 \uc6d4\ub9d0 \ud655\uc815 \uc778\uc6d0\uc5d0 \ud3ec\ud568\ub418\uc5b4 \uc788\uc5c8\uace0 \uc774\ubc88\uc5d0 \uc81c\uc678\ud574\uc57c \ud558\ub294\uc9c0 \ud655\uc778\ud55c \ud6c4 \uc120\ud0dd\ud558\uc138\uc694.',
+ noChange:'\ubcc0\uacbd\ud560 \ub0b4\uc6a9\uc774 \uc5c6\uc2b5\ub2c8\ub2e4. \uc774\ubbf8 \uac19\uc740 \ub0b4\uc6a9\uc73c\ub85c \ud655\uc815\ub418\uc5b4 \uc788\uc2b5\ub2c8\ub2e4.',
+ sync:'\uacf5\ub3d9 DB \uc800\uc7a5 \uc911\uc774\uac70\ub098 \ub3d9\uae30\ud654\ub418\uc9c0 \uc54a\uc558\uc2b5\ub2c8\ub2e4.',
+ invalid:'\uc6d4\ub9d0 \uc778\uc6d0 \ub610\ub294 \ubd80\uc11c\ubcc4 \uc22b\uc790\uac00 \uc720\ud6a8\ud558\uc9c0 \uc54a\uc544 \uc800\uc7a5\ud558\uc9c0 \uc54a\uc558\uc2b5\ub2c8\ub2e4.',
+ noDoubleRoster:'\ud655\uc815 \uba85\ub2e8\uc5d0\uc11c \uc774\ubbf8 \uc81c\uc678\ub41c \uc9c1\uc6d0\uc740 \ub2e4\uc2dc \ucc28\uac10\ud560 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4.',
+ inconsistent:'\uae30\uc874 \ud655\uc815\uac12\uacfc \uc6d4\ub9d0 \uae30\ub85d\uc774 \uc77c\uce58\ud558\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4. \ub2f4\ub2f9\uc790 \ud655\uc778\uc774 \ud544\uc694\ud569\ub2c8\ub2e4.',
+ sure:'\uc774\ubc88 \ubcc0\uacbd\uc744 \ud655\uc815\ud558\uc2dc\uaca0\uc2b5\ub2c8\uae4c?',
+ overwrite:'\ubcc0\uacbd \uc774\ub825\uc740 \ub0a8\uae30\uace0 \uac19\uc740 \uc6d4\uc758 \uae30\uc874 \ud655\uc815 \uc218\uce58\ub97c \uc0c8 \uc218\uce58\ub85c \ub36e\uc5b4\uc501\ub2c8\ub2e4.',
+ saved:'\uc800\uc7a5 \uc694\uccad\ud588\uc2b5\ub2c8\ub2e4. \uacf5\ub3d9 DB \uc800\uc7a5 \uc644\ub8cc\ub97c \ud655\uc778\ud558\uace0 \uc0c8\ub85c\uace0\uce68 \ud6c4 \uc218\uce58\ub97c \ub2e4\uc2dc \ud655\uc778\ud558\uc138\uc694.',
+ audit:'\uc6d4\ub9d0 \uc778\uc6d0\u00b7\ud1f4\uc0ac\uc790 \uba85\ub2e8 \uc7ac\ud655\uc815',
+ adjustNext:'12\uc6d4 1\uc77c \uae30\uc900 \uc778\uc6d0\ub3c4 \uac19\uc740 \ucc28\uac10\uc73c\ub85c \uc815\uc815',
+ duplicate:'\ud574\ub2f9 \uc6d4\uc5d0 \uc911\ubcf5 \ud655\uc815 \uae30\ub85d\uc774 \uc788\uc5b4 \ucc98\ub9ac\ub97c \uc911\uc9c0\ud588\uc2b5\ub2c8\ub2e4.',
+ noFlow:'\ud655\uc815\ub41c \uc785\uc0ac\u00b7\ud1f4\uc0ac \uc2e4\uc801\uc774 \uc5c6\ub294 \uc6d4\uc785\ub2c8\ub2e4.',
+ badOrg:'\ud574\ub2f9 \uc9c1\uc6d0\uc758 \ub2f9\uc2dc \uc18c\uc18d\uc744 \ud655\uc778\ud560 \uc218 \uc5c6\uc5b4 \uc7ac\ud655\uc815\uc744 \uc911\ub2e8\ud588\uc2b5\ub2c8\ub2e4.',
+ stale:'\ud1f4\uc0ac\uc77c \ub610\ub294 \uc7ac\uc9c1\uc0c1\ud0dc\uac00 \ubcc0\uacbd\ub418\uc5b4 \uae30\uc874 \ubc18\uc601\uc744 \ub418\ub3cc\ub9bd\ub2c8\ub2e4.',
+ checkRoster:'\uae30\uc874 \uc6d4\ub9d0 \uba85\ub2e8\uc5d0 \ud3ec\ud568\ub418\uc5b4 \uc788\uc5c8\ub294\uc9c0 \ud655\uc778\ud574 \uc8fc\uc138\uc694.',
+ monthsOnly:'\ubcc0\uacbd\ubd84\uc740 \uc120\ud0dd\ud55c \uae30\uc900\uc6d4\uc5d0\ub9cc \ubc18\uc601\ud569\ub2c8\ub2e4.',
+ applied:'\uc774\ubbf8 \uc6d4\ub9d0 \uc218\uce58\uc5d0 \ubc18\uc601\ub41c \uae30\ub85d',
+ person:'\uba85',unknown:'\ubbf8\ud655\uc778'
+ };
+ const clean=v=>String(v??'').trim();
+ const safe=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const validDate=d=>{const s=clean(d);if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const t=new Date(s+'T00:00:00Z');return !Number.isNaN(t.valueOf())&&t.toISOString().slice(0,10)===s;};
+ const dateOf=e=>{const d=clean(e?.exit_date||((typeof exitDate==='function')?exitDate(e):''));return validDate(d)?d:'';};
+ const key=(y,m)=>String(Number(y))+'-'+String(Number(m)).padStart(2,'0');
+ const nowMonth=()=>{const o=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return key(o.year,o.month);};
+ const byMonth=k=>(db.snapshots||[]).filter(s=>key(s.year,s.month)===k);
+ const byId=id=>(db.employees||[]).find(e=>clean(e.id)===clean(id));
+ const roster=k=>(db.employees||[]).filter(e=>e.status==='\ud1f4\uc0ac'&&dateOf(e).slice(0,7)===k).sort((a,b)=>dateOf(a).localeCompare(dateOf(b))||clean(a.employee_no).localeCompare(clean(b.employee_no),'ko'));
+ const orgKey=e=>[clean(e?.corporation),clean(e?.headquarters),clean(e?.department)].join('\u241f');
+ const same=(e,r)=>!!(clean(r?.employee_no)&&clean(r.employee_no)===clean(e.employee_no)||(r?.id!=null&&clean(r.id)===clean(e.id)));
+ const detailsFor=(s,e)=>Array.isArray(s.employee_details)?s.employee_details.find(r=>same(e,r)):null;
+ const unitsTotal=s=>Object.values(s.units||{}).reduce((n,x)=>n+Number(x||0),0);
+ const int=x=>Number.isSafeInteger(Number(x))&&Number(x)>=0?Number(x):null;
+ const priorApplied=(k,s)=>{
+  const stored=db.hr_monthly_exit_reconfirms_v1?.[k];
+  if(stored&&Array.isArray(stored.applied))return stored.applied;
+  const old=Array.isArray(s?.late_exit_headcount_corrections)?s.late_exit_headcount_corrections:[];
+  return old.filter(x=>x?.employee_id!=null&&String(x.month||k)===k).map(x=>({id:String(x.employee_id),employee_no:String(x.employee_no||''),exit_date:String(x.exit_date||''),orgKey:String(x.organization_key||''),legacy:true}));
+ };
+ function authoritative(k,s){
+  const [y,m]=k.split('-').map(Number);
+  const stored=db.hr_monthly_exit_reconfirms_v1?.[k]||db.hr_confirmed_monthly_2026?.[k];
+  const f=stored||s?.hr_confirmed_flow||window.__hrConfirmed2026?.flow(y,m);
+  const head=stored?.total??s?.hr_confirmed_headcount??window.__hrConfirmed2026?.head(y,m)??s?.total;
+  let hires=int(f?.hires),exits=int(f?.exits),total=int(head);
+  if((hires==null||exits==null)&&s?.flow_units){const all=Object.values(s.flow_units);hires=int(all.reduce((n,x)=>n+Number(x?.hires||0),0));exits=int(all.reduce((n,x)=>n+Number(x?.exits||0),0));}
+  if((hires==null||exits==null)&&s?.hire_count!=null&&s?.exit_count!=null){hires=int(s.hire_count);exits=int(s.exit_count);}
+  return {hires,exits,total};
+ }
+ function context(k){
+  const matches=byMonth(k),s=matches[0]||null,valid=k<nowMonth()&&matches.length===1;
+  return {k,s,matches,valid,stats:s?authoritative(k,s):null,applied:s?priorApplied(k,s):[],people:roster(k)};
+ }
+ function currentSelection(ctx){
+  const nodes=document.querySelectorAll('#hrMonthReconfirmPanel input.hr-mrc-check:checked');
+  return [...nodes].map(n=>clean(n.dataset.hrMrcId));
+ }
+ function plan(ctx,selectedIds){
+  if(!ctx.valid||!ctx.s)return {ok:false,error:ctx.matches.length>1?K.duplicate:!ctx.s?K.noSnap:K.past};
+  if(ctx.stats.hires==null||ctx.stats.exits==null||ctx.stats.total==null)return {ok:false,error:K.noFlow};
+  const s=ctx.s,selected=new Set(selectedIds.map(clean));
+  const previous=new Map(ctx.applied.map(x=>[clean(x.id),x]));
+  const next=new Map(ctx.people.map(x=>[clean(x.id),x]));
+  const add=[...selected].filter(id=>!previous.has(id));
+  const remove=[...previous.keys()].filter(id=>!selected.has(id));
+  for(const id of selected)if(!next.has(id))return {ok:false,error:K.checkRoster};
+  for(const id of add){const e=next.get(id);if(Array.isArray(s.employee_details)&&!detailsFor(s,e))return {ok:false,error:K.noDoubleRoster};}
+  const gap=ctx.stats.total-Number(s.total);
+  const legacy=(!db.hr_monthly_exit_reconfirms_v1?.[ctx.k]&&gap>0&&gap===ctx.applied.length)?gap:0;
+  if(!Number.isSafeInteger(gap)||gap<0||gap!==legacy)return {ok:false,error:K.inconsistent};
+  const total=Number(s.total)-add.length+remove.length;
+  const exits=ctx.stats.exits+legacy+add.length-remove.length;
+  if(total<0||exits<0)return {ok:false,error:K.invalid};
+  const expectedUnits=unitsTotal(s);
+  if(!Number.isSafeInteger(expectedUnits)||expectedUnits!==Number(s.total))return {ok:false,error:K.inconsistent};
+  const orgChange=new Map();
+  for(const id of add){const e=next.get(id),detail=detailsFor(s,e),o=orgKey(detail||e);if(!o||o==='\u241f\u241f'||int(s.units?.[o])==null||s.units[o]<=0)return {ok:false,error:K.badOrg};orgChange.set(o,(orgChange.get(o)||0)-1);}
+  for(const id of remove){const p=previous.get(id),o=clean(p.orgKey);if(!o||int(s.units?.[o])==null)return {ok:false,error:K.badOrg};if(Array.isArray(s.employee_details)&&!p.prior_detail)return {ok:false,error:K.inconsistent};orgChange.set(o,(orgChange.get(o)||0)+1);}
+  for(const [o,d] of orgChange)if(Number(s.units[o])+d<0)return {ok:false,error:K.invalid};
+  if(total!==expectedUnits+[...orgChange.values()].reduce((n,v)=>n+v,0))return {ok:false,error:K.inconsistent};
+  return {ok:true,add,remove,total,hires:ctx.stats.hires,exits,legacy,orgChange,previous,next,selected};
+ }
+ function html(ctx){
+  const s=ctx.s,good=ctx.valid&&ctx.stats?.hires!=null&&ctx.stats?.exits!=null;
+  const ids=new Set(ctx.applied.map(x=>clean(x.id)));
+  const rows=ctx.people.map(e=>{
+   const existing=ids.has(clean(e.id)),inDetailed=!Array.isArray(s?.employee_details)||!!detailsFor(s,e);
+   return '<tr><td><input class="hr-mrc-check" type="checkbox" data-hr-mrc-id="'+safe(e.id)+'" '+(existing?'checked':'')+' '+(!existing&&!inDetailed?'disabled':'')+'></td><td>'+safe(e.employee_no)+'</td><td>'+safe(e.name)+'</td><td>'+safe(e.department)+'</td><td>'+safe(dateOf(e))+'</td><td>'+(existing?K.old:!inDetailed?K.applied:K.check)+'</td></tr>';
+  });
+  for(const p of ctx.applied){if(ctx.people.some(e=>clean(e.id)===clean(p.id)))continue;rows.push('<tr><td><input type="checkbox" class="hr-mrc-check" data-hr-mrc-id="'+safe(p.id)+'" disabled></td><td>'+safe(p.employee_no)+'</td><td>'+K.stale+'</td><td>'+safe(p.orgKey?.split('\u241f').at(-1)||'')+'</td><td>'+safe(p.exit_date)+'</td><td>'+K.check+'</td></tr>');}
+  const refEligible=ctx.k==='2026-11'&&int(db.hr_confirmed_today_20261201?.total)!=null;
+  return '<section class="panel" id="hrMonthReconfirmPanel" style="border:1px solid #c7d9f1">'+
+   '<div class="report-head"><div><h2>'+K.title+'</h2><p class="hint">'+K.intro+' '+K.noDouble+'</p></div></div>'+
+   '<div class="hr-mrc-inline-summary" style="display:block;padding:12px 15px;border:1px solid #cfe0ff;background:#eff6ff;border-radius:10px;margin:12px 0;line-height:1.7">'+K.month+': <b>'+safe(ctx.k)+'</b> · '+K.beforeExits+': <b>'+safe(ctx.stats?.exits??'--')+K.person+'</b> · '+K.beforeHead+': <b>'+safe(ctx.stats?.total??'--')+K.person+'</b><p class="hint" style="margin:5px 0 0">'+K.caution+'</p></div>'+
+   (ctx.valid?'':'<p class="warning">'+(ctx.matches.length>1?K.duplicate:s?K.past:K.noSnap)+'</p>')+
+   '<h3 style="font-size:14px">'+K.roster+' ('+ctx.people.length+K.person+')</h3>'+
+   '<div class="tablewrap" style="max-height:220px"><table><thead><tr><th>'+K.add+'</th><th>'+K.no+'</th><th>'+K.name+'</th><th>'+K.dept+'</th><th>'+K.date+'</th><th>'+K.check+'</th></tr></thead><tbody>'+ (rows.join('')||'<tr><td colspan="6" class="empty">'+K.empty+'</td></tr>') +'</tbody></table></div>'+
+   '<p class="hint">'+K.monthsOnly+'</p>'+
+   (refEligible?'<label style="display:flex;align-items:center;gap:8px;font-size:12px"><input id="hrMrcAsOf" type="checkbox" style="width:auto">'+K.adjustNext+'</label>':'')+
+   '<div id="hrMrcPreview" class="hr-mrc-inline-preview" role="status" style="display:block;padding:12px 15px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;margin:12px 0;line-height:1.7"></div><div class="toolbar"><button type="button" class="btn primary" id="hrMrcCommit" '+(!good?'disabled':'')+'>'+K.confirm+'</button></div></section>';
+ }
+ function preview(ctx){
+  const el=document.getElementById('hrMrcPreview');if(!el)return;
+  const draft=plan(ctx,currentSelection(ctx));
+  if(!draft.ok){el.textContent=draft.error;return;}
+  el.textContent=K.beforeExits+' '+ctx.stats.exits+K.person+'  /  '+K.afterExits+' '+draft.exits+K.person+'  |  '+K.beforeHead+' '+ctx.stats.total+K.person+'  /  '+K.afterHead+' '+draft.total+K.person+'  ('+K.add+' '+draft.add.length+K.person+', '+K.old+' '+draft.remove.length+K.person+')';
+ }
+ function decorate(){
+  if(view!=='exits'||!window.__hrCloudConnected?.())return;
+  const root=document.getElementById('content'),y=document.getElementById('monthReportYear'),m=document.getElementById('monthReportMonth');
+  if(!root||!y||!m||root.querySelector('#hrMonthReconfirmPanel'))return;
+  const ctx=context(key(y.value,m.value));
+  const where=m.closest('.toolbar');if(!where)return;
+  where.insertAdjacentHTML('afterend',html(ctx));
+  preview(ctx);
+ }
+ function submit(){
+  if(!window.__hrCloudConnected?.()||!window.__hrMonthCloud?.ready?.()){alert(K.sync);return false;}
+  const panelEl=document.getElementById('hrMonthReconfirmPanel'),y=document.getElementById('monthReportYear'),m=document.getElementById('monthReportMonth');
+  if(!panelEl||!y||!m)return false;
+  const ctx=context(key(y.value,m.value)),draft=plan(ctx,currentSelection(ctx));
+  if(!draft.ok){alert(draft.error);return false;}
+  const wantsAsOf=ctx.k==='2026-11'&&document.getElementById('hrMrcAsOf')?.checked&&int(db.hr_confirmed_today_20261201?.total)!==draft.total;
+  if(!draft.add.length&&!draft.remove.length&&!draft.legacy&&!wantsAsOf){alert(K.noChange);return false;}
+  const question=ctx.k+'\n'+K.beforeHead+': '+ctx.stats.total+' -> '+draft.total+'\n'+K.beforeExits+': '+ctx.stats.exits+' -> '+draft.exits+'\n'+K.overwrite+'\n\n'+K.sure;
+  if(!confirm(question))return false;
+  // Check all inputs and live numbers again before changing shared state.
+  const current=context(ctx.k),check=plan(current,currentSelection(current));
+  if(!check.ok||current.s!==ctx.s||check.total!==draft.total||check.exits!==draft.exits){alert(K.inconsistent);return false;}
+  const nextSnap=structuredClone(ctx.s),nextRecord=[];
+  for(const p of current.applied)if(check.selected.has(clean(p.id)))nextRecord.push(structuredClone(p));
+  for(const id of draft.add){
+   const e=draft.next.get(id),detail=detailsFor(nextSnap,e),o=orgKey(detail||e);
+   let priorDetail=null;
+   if(Array.isArray(nextSnap.employee_details)){
+    const index=nextSnap.employee_details.findIndex(r=>same(e,r));
+    if(index<0){alert(K.noDoubleRoster);return false;}
+    priorDetail=nextSnap.employee_details.splice(index,1)[0];
+   }
+   nextRecord.push({id:String(e.id),employee_no:String(e.employee_no||''),exit_date:dateOf(e),orgKey:o,prior_detail:priorDetail});
+  }
+  for(const id of draft.remove){
+   const old=draft.previous.get(id);
+   if(Array.isArray(nextSnap.employee_details)){
+    if(!old?.prior_detail){alert(K.inconsistent);return false;}
+    if(!nextSnap.employee_details.some(r=>clean(r.id)===clean(old.prior_detail.id)))nextSnap.employee_details.push(structuredClone(old.prior_detail));
+   }
+  }
+  for(const [o,d] of draft.orgChange){
+   nextSnap.units[o]=Number(nextSnap.units[o])+d;
+   const src=nextSnap.hr_manual_flow?.[o]||nextSnap.flow_units?.[o];
+   if(src&&int(src.exits)!=null)src.exits=Number(src.exits)-d;
+  }
+  nextSnap.total=draft.total;
+  nextSnap.hr_confirmed_headcount=draft.total;
+  nextSnap.hr_confirmed_flow={hires:draft.hires,exits:draft.exits};
+  const time=new Date().toISOString(),record={month:ctx.k,hires:draft.hires,exits:draft.exits,total:draft.total,applied:nextRecord,confirmed_at:time,source:K.audit};
+  const before={month:ctx.k,confirmed_at:time,previous:{total:ctx.s.total,units:structuredClone(ctx.s.units),flow:structuredClone(ctx.s.hr_confirmed_flow??null),headcount:ctx.s.hr_confirmed_headcount??null,applied:structuredClone(current.applied),official:structuredClone(db.hr_confirmed_monthly_2026?.[ctx.k]??null)},newHeadcount:draft.total,newExits:draft.exits};
+  const index=db.snapshots.indexOf(ctx.s);if(index<0)return false;
+  db.snapshots[index]=nextSnap;
+  db.hr_monthly_exit_reconfirms_v1??={};db.hr_monthly_exit_reconfirms_v1[ctx.k]=record;
+  if(ctx.k.startsWith('2026-')){db.hr_confirmed_monthly_2026??={};db.hr_confirmed_monthly_2026[ctx.k]={hires:draft.hires,exits:draft.exits,total:draft.total,confirmed_at:time,source:K.audit};}
+  const asOf=document.getElementById('hrMrcAsOf');
+  if(ctx.k==='2026-11'&&asOf?.checked&&int(db.hr_confirmed_today_20261201?.total)!=null){
+   db.hr_confirmed_today_20261201={...db.hr_confirmed_today_20261201,total:draft.total,confirmed_at:time,source:K.audit};
+  }
+  db.hr_monthly_exit_reconfirm_backups_v1??=[];
+  db.hr_monthly_exit_reconfirm_backups_v1.push(before);
+  if(db.hr_monthly_exit_reconfirm_backups_v1.length>30)db.hr_monthly_exit_reconfirm_backups_v1.splice(0,db.hr_monthly_exit_reconfirm_backups_v1.length-30);
+  commit(K.audit,ctx.k+' / '+K.beforeExits+' '+ctx.stats.exits+' -> '+draft.exits+' / '+K.beforeHead+' '+ctx.stats.total+' -> '+draft.total);
+  alert(K.saved);return true;
+ }
+ const olderRender=render;
+ render=function(){const result=olderRender.apply(this,arguments);decorate();return result;};
+ document.addEventListener('change',e=>{if(e.target.classList?.contains('hr-mrc-check')){const y=document.getElementById('monthReportYear'),m=document.getElementById('monthReportMonth');if(y&&m)preview(context(key(y.value,m.value)));}});
+ document.addEventListener('click',e=>{if(e.target.closest('#hrMrcCommit')){e.preventDefault();submit();}});
+ window.__hrMonthlyExitReconfirmV2={context,plan,preview,submit};
+})();
+
 </script>
 </body></html>
