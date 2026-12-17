@@ -7692,4 +7692,108 @@ addButtons();
 })();
 
 </script>
+
+<style id="hrExitReasonTrendAuditStyleV1">
+.hr-exit-reason-edit{margin-left:8px;white-space:nowrap}
+.hr-month-flow-audit{border-left:4px solid #b45309!important;margin-top:14px}
+.hr-month-flow-audit .hr-flow-values{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));gap:9px;margin:10px 0}
+.hr-month-flow-audit .hr-flow-values .card{padding:13px;box-shadow:none;margin:0}
+.hr-month-flow-audit .hr-flow-values .num{font-size:23px;margin:6px 0}
+.hr-month-flow-audit details{margin-top:10px}
+.hr-month-flow-audit summary{cursor:pointer;font-weight:700}
+@media(max-width:950px){.hr-month-flow-audit .hr-flow-values{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{.hr-exit-reason-edit,.hr-month-flow-audit{display:none!important}}
+</style>
+<script id="hrExitReasonAndCurrentMonthAuditV1">
+/* Add a reason-only editor to the current exit roster and a read-only current-month
+   reconciliation. No database schema, old report arithmetic, or polling changes. */
+(function(){
+ 'use strict';
+ const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const clean=v=>String(v??'').trim();
+ const dateOk=v=>{const s=clean(v).slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00Z');return !isNaN(d.valueOf())&&d.toISOString().slice(0,10)===s;};
+ const exitDay=e=>{let v=clean(e?.exit_date).slice(0,10);if(dateOk(v))return v;try{v=typeof exitDate==='function'?clean(exitDate(e)).slice(0,10):'';}catch(_){v='';}return dateOk(v)?v:'';};
+ const find=id=>(db.employees||[]).find(e=>String(e.id)===String(id));
+ const kst=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return {year:Number(p.year),month:Number(p.month),day:Number(p.day)};};
+ const ym=(y,m)=>String(y)+'-'+String(m).padStart(2,'0');
+ const labelReason=e=>clean(e?.exit_reason||e?.scheduled_exit_reason);
+ function editReasons(){
+  if(view!=='exits'||!window.__hrCloudConnected?.())return;
+  for(const row of document.querySelectorAll('#content tr[data-hr-exit-roster-id]')){
+   const id=row.dataset.hrExitRosterId,e=find(id);
+   if(!e||e.status!=='퇴사'||exitDay(e)!==clean(row.dataset.hrExitRosterDate)||row.querySelector('[data-hr-reason-edit]'))continue;
+   const reasonCell=row.cells[8];if(!reasonCell)continue;
+   const btn=document.createElement('button');btn.type='button';btn.className='btn tiny hr-exit-reason-edit';btn.textContent='사유 수정';btn.dataset.hrReasonEdit=String(e.id);
+   reasonCell.appendChild(btn);
+  }
+ }
+ function editDialog(id){
+  const e=find(id);if(!e||e.status!=='퇴사')return alert('현재 퇴사자 명단에서 확인할 수 없는 직원입니다.');
+  const original={date:exitDay(e),reason:clean(e.exit_reason),display:labelReason(e)};
+  modal('퇴사사유 수정',`<div class="notice"><b>${safe(e.name)} (${safe(e.employee_no)})</b> · ${safe(e.department||'')} · 퇴사일 ${safe(original.date||'미기록')}<p class="hint">퇴사사유만 변경합니다. 퇴사일, 재직 상태 및 확정 인원은 변경하지 않습니다.</p></div><label style="display:block;font-weight:700">퇴사사유 <span style="color:#b91c1c">*</span><textarea id="hrReasonOnlyValue" maxlength="250" rows="3" style="display:block;width:100%;margin-top:8px" placeholder="퇴사사유 입력">${safe(original.display)}</textarea></label><div class="modalactions"><button type="button" class="btn" id="hrReasonOnlyCancel">취소</button><button type="button" class="btn primary" id="hrReasonOnlySave">사유 저장</button></div>`);
+  document.getElementById('hrReasonOnlyCancel').onclick=()=>closeModal();
+  const input=document.getElementById('hrReasonOnlyValue');input?.focus();
+  document.getElementById('hrReasonOnlySave').onclick=()=>{
+   const reason=clean(input.value);if(!reason)return alert('퇴사사유를 입력해 주세요.');
+   if(!window.__hrCloudConnected?.()||!window.__hrMonthCloud?.ready?.())return alert('공동 DB 저장 또는 동기화 완료 후 다시 시도하세요.');
+   const live=find(id);
+   if(!live||live.status!=='퇴사'||exitDay(live)!==original.date||clean(live.exit_reason)!==original.reason){alert('퇴사 정보가 변경되었습니다. 다시 조회하고 수정해 주세요.');return;}
+   if(reason===original.display){closeModal();return;}
+   if(!confirm('퇴사사유만 수정하고 공동 DB에 저장을 요청하시겠습니까?'))return;
+   live.exit_reason=reason;
+   closeModal();
+   commit('퇴사사유 수정',String(live.employee_no||'')+' / '+original.date+' / 사유 항목만 변경');
+   alert('퇴사사유 저장을 요청했습니다. 상단의 공동 DB 저장 완료를 확인해 주세요.');
+  };
+ }
+ function auditMonth(){
+  const n=kst(),y=n.year,m=n.month,prevY=m===1?y-1:y,prevM=m===1?12:m-1;
+  const prev=(db.snapshots||[]).find(s=>Number(s.year)===prevY&&Number(s.month)===prevM);
+  if(!prev)return null;
+  const previous=Number(window.__hrConfirmed2026?.head(prevY,prevM)??prev.hr_confirmed_headcount??prev.total);
+  const live=hrViewMonthSnapshot(y,m);
+  if(!Number.isSafeInteger(previous)||!live)return null;
+  const month=ym(y,m),members=db.employees||[];
+  const hiresFromRoster=members.filter(e=>dateOk(e.hire_date)&&clean(e.hire_date).startsWith(month));
+  const exitsFromRoster=members.filter(e=>exitDay(e).startsWith(month));
+  const exitStatusMismatch=exitsFromRoster.filter(e=>e.status!=='퇴사').length;
+  const published=window.__hrAggregateFlow?.(live)||null;
+  const hires=Number.isInteger(Number(published?.hires))?Number(published.hires):hiresFromRoster.length;
+  const exits=Number.isInteger(Number(published?.exits))?Number(published.exits):exitsFromRoster.length;
+  const actual=Number(live.total),expected=previous+hires-exits,difference=actual-expected;
+  const lastDay=new Date(Date.UTC(prevY,prevM,0)).toISOString().slice(0,10);
+  const uncertain=members.filter(e=>e.status==='퇴사'&&!exitDay(e));
+  const inferredPrev=members.filter(e=>{
+   if(!dateOk(e.hire_date)||clean(e.hire_date).slice(0,10)>lastDay)return false;
+   return e.status!=='퇴사'||!!exitDay(e)&&exitDay(e)>lastDay;
+  }).length;
+  // A past-month employee_details roster can identify candidates directly. It may
+  // not exist or match revised totals; never treat this comparison as authoritative.
+  const priorDetails=Array.isArray(prev.employee_details)?prev.employee_details.filter(e=>e.status!=='퇴사'):null;
+  const nowActive=new Set(members.filter(e=>e.status!=='퇴사').map(e=>String(e.id)));
+  const candidates=priorDetails?priorDetails.filter(p=>{
+    if(nowActive.has(String(p.id)))return false;
+    const current=find(p.id);
+    return !current||!exitDay(current).startsWith(month);
+   }).slice(0,30):[];
+  return {year:y,month:m,previous,hires,exits,actual,expected,difference,inferredPrev,uncertain:uncertain.length,candidates,priorDetails:priorDetails?.length??null,rosterHires:hiresFromRoster.length,rosterExits:exitsFromRoster.length,exitStatusMismatch};
+ }
+ function auditHtml(a){
+  if(!a||a.difference===0)return '';
+  const cards=[['전월 말 확정',a.previous],['이번 달 입사 / 퇴사',a.hires+' / '+a.exits],['계산상 인원',a.expected],['현재 직원명부',a.actual],['차이',(a.difference>0?'+':'')+a.difference]];
+  const data=a.candidates.map(e=>`<tr><td>${safe(e.employee_no)}</td><td>${safe(e.name)}</td><td>${safe(e.department)}</td><td>현재 재직명부에 없으며 이번 달 퇴사 기록으로 설명되지 않음</td></tr>`).join('');
+  return `<section class="panel hr-month-flow-audit" id="hrCurrentFlowAudit"><h3 style="margin-top:0">이번 달 인원 증감 차이 점검</h3><p class="hint">저장된 전월 말 인원과 이번 달 입퇴사 수를 이용한 예상 인원이 실제 재직명부 집계와 다릅니다. <b>이 화면은 읽기 전용이며 인원을 자동으로 바꾸지 않습니다.</b></p><div class="hr-flow-values">${cards.map(([l,v])=>`<div class="card"><div class="label">${safe(l)}</div><div class="num ${l==='차이'?'negative':''}">${safe(v)}</div></div>`).join('')}</div><details><summary>차이 원인 점검 상세 보기</summary><div class="notice">현재 직원의 입사·퇴사 날짜로 역산한 전월 말 인원은 <b>${a.inferredPrev}명</b>이고 저장된 확정 인원은 <b>${a.previous}명</b>입니다. 이는 원인 확인을 위한 참고값으로 과거 월말 명단을 완전히 복원한 수치는 아닙니다.</div><p class="hint">이번 달 직원별 기록: 입사 ${a.rosterHires}명 · 퇴사 ${a.rosterExits}명. 날짜가 확인되지 않는 퇴사 기록 ${a.uncertain}건 · 이번 달 퇴사일이 있으나 상태가 퇴사가 아닌 기록 ${a.exitStatusMismatch}건. 전월 말 직원별 기록 ${a.priorDetails===null?'없음':a.priorDetails+'건'}.</p>${a.candidates.length?`<div class="tablewrap"><table><thead><tr><th>사번</th><th>성명</th><th>부서</th><th>확인 사유</th></tr></thead><tbody>${data}</tbody></table></div>`:'<p class="hint">현재 저장된 전월 말 개인별 명단에서 직접 특정할 수 있는 후보는 없습니다. 월말 원본 명단, 최근 퇴사 처리, 입사일 변경 기록과 재확정 내역을 대조해 주세요.</p>'}<p class="hint">퇴사 상태·퇴사일 오류, 직원 등록 누락, 전월 확정 명단 변경 등이 원인일 수 있습니다. 확인 없이 수치를 강제로 맞추지 마세요.</p></details></section>`;
+ }
+ function decorateAudit(){
+  if(view!=='trends'||!window.__hrCloudConnected?.())return;
+  const root=document.getElementById('content');if(!root||root.querySelector('#hrCurrentFlowAudit'))return;
+  const a=auditMonth();if(!a||a.difference===0)return;
+  const mini=root.querySelector('.hr-trend-mini');if(mini)mini.insertAdjacentHTML('afterend',auditHtml(a));
+ }
+ const priorRender=render;
+ render=function(){const r=priorRender.apply(this,arguments);editReasons();decorateAudit();return r;};
+ document.addEventListener('click',event=>{const b=event.target.closest('[data-hr-reason-edit]');if(b){event.preventDefault();editDialog(b.dataset.hrReasonEdit);}});
+ window.__hrCurrentMonthAuditV1={calculate:auditMonth};
+})();
+</script>
 </body></html>
