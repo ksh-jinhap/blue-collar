@@ -7904,4 +7904,65 @@ addButtons();
 })();
 
 </script>
+<style id="hrCarryoverBaselineBridgeStyle">
+.hr-carryover-bridge{margin:12px 0 8px;border:1px solid #d6e2ef;border-radius:10px;padding:15px;background:#f7fbff}
+.hr-carryover-bridge h4{margin:0 0 8px;font-size:15px;color:#1e4268}
+.hr-carryover-bridge .hr-bridge-steps{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:9px 0}
+.hr-carryover-bridge .hr-bridge-step{padding:7px 10px;border:1px solid #dfebf5;border-radius:6px;background:white;font-size:13px}
+.hr-carryover-bridge .hr-bridge-note{margin:7px 0 0;font-size:12px;line-height:1.6;color:#43566c}
+.hr-carryover-bridge .hr-bridge-diff{font-weight:700;color:#a23725}
+.hr-carryover-bridge strong{font-variant-numeric:tabular-nums}
+</style>
+<script id="hrCarryoverBaselineBridgeV1">
+/* Reporting-only explanation of historical confirmed vs current dated roster.
+   Never edits snapshots, employee records, history, or DB; no network calls. */
+(function(){
+ 'use strict';
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const fmt=n=>(n>0?'+':'')+String(n);
+ function calculate(){
+  const a=window.__hrCurrentMonthAuditV3?.evaluate?.();
+  if(!a)return null;
+  const saved=Number(a.previous),dated=Number(a.reconstructed),hires=Number(a.hires),exits=Number(a.exits),actual=Number(a.actual);
+  const rosterHires=Number(a.rosterHires),rosterExits=Number(a.rosterExits);
+  if(![saved,dated,hires,exits,actual,rosterHires,rosterExits].every(Number.isSafeInteger))return null;
+  const bridge=dated-saved,fromDated=dated+rosterHires-rosterExits;
+  const consistent=rosterHires===hires&&rosterExits===exits&&fromDated===actual&&Number(a.exitStatusMismatch)===0&&Number(a.uncertain)===0;
+  return {saved,dated,hires,exits,actual,rosterHires,rosterExits,bridge,fromDated,consistent,
+          previousYear:a.year,previousMonth:a.month,asOf:a.asOf};
+ }
+ function paint(){
+  if(typeof view==='undefined'||view!=='trends'||!window.__hrCloudConnected?.())return;
+  const panel=document.getElementById('hrCurrentFlowAudit');
+  if(!panel||panel.querySelector('#hrCarryoverBaselineBridge'))return;
+  const a=calculate();if(!a)return;
+  const box=panel.querySelector('.hr-flow-values');if(!box)return;
+  const match=a.consistent?'직원별 기록에 따른 당월 증감은 현재 인원과 일치':'입퇴사 실적과 직원별 기록을 추가 확인해야 함';
+  const priorMonth=`${a.previousYear}년 ${a.previousMonth}월`;
+  const mark=a.consistent?'일치':'점검 필요';
+  const content=`<section class="hr-carryover-bridge" id="hrCarryoverBaselineBridge" aria-label="이월 기준 차이 분석">
+    <h4>전월 확정 인원과 현재 직원 기록 간 이월 기준 차이</h4>
+    <div class="hr-bridge-steps">
+      <span class="hr-bridge-step">${esc(priorMonth)} 말 확정 <strong>${a.saved}명</strong></span>
+      <span class="hr-bridge-step">현재 기록으로 복원한 전월 말 <strong>${a.dated}명</strong></span>
+      <span class="hr-bridge-step">이월 기준 차이 <strong class="hr-bridge-diff">${fmt(a.bridge)}명</strong></span>
+    </div>
+    <div class="hr-bridge-steps">
+      <span class="hr-bridge-step">직원 기록 기준 전월 말 <strong>${a.dated}명</strong></span>
+      <span aria-hidden="true">+</span><span class="hr-bridge-step">당월 입사 <strong>${a.rosterHires}명</strong></span>
+      <span aria-hidden="true">−</span><span class="hr-bridge-step">당월 퇴사 <strong>${a.rosterExits}명</strong></span>
+      <span aria-hidden="true">=</span><span class="hr-bridge-step">계산 <strong>${a.fromDated}명</strong> / 현재 <strong>${a.actual}명</strong></span>
+    </div>
+    <p class="hr-bridge-note"><strong>${mark}:</strong> ${esc(match)}. 이월 기준 차이는 당월 퇴사 인원에 추가하지 않으며, 과거 확정 인원도 자동 수정하지 않습니다.</p>
+    <p class="hr-bridge-note">표시된 차이는 직원별 과거 기록을 현재 자료로 역산한 값과 당시 저장된 확정 총인원의 차이입니다. 어느 쪽 기록을 정정해야 하는지는 별도 근거 확인이 필요합니다. 이 영역은 조회 전용으로, DB 저장이나 추가 조회 요청이 발생하지 않습니다.</p>
+  </section>`;
+  box.insertAdjacentHTML('afterend',content);
+  panel.dataset.hrCarryoverAudit='1';
+ }
+ const oldRender=render;
+ render=function(){const r=oldRender.apply(this,arguments);paint();return r;};
+ window.__hrCarryoverBaselineBridgeV1={calculate,paint};
+ paint();
+})();
+</script>
 </body></html>
