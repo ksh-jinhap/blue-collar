@@ -7354,6 +7354,201 @@ window.__hrSystemHealth={scan};
 <style id="hrMenuTreeStyle">
 .hr-custom-group{min-width:0;margin:2px 0}.sidebar .hr-custom-head{padding:8px 9px;color:#c7d8f2;font-size:12px}.hr-custom-items{display:flex;flex-direction:column;padding-left:10px;border-left:1px solid #506789;margin-left:6px}.hr-custom-items[hidden]{display:none!important}.hr-tree-row{display:flex;align-items:center;gap:7px;padding:7px 8px;border-bottom:1px solid #e8edf4;flex-wrap:wrap}.hr-tree-row>span:first-child{flex:1;min-width:140px}.hr-tree-row select{font-size:12px;padding:6px;max-width:230px}.hr-tree-root{margin:12px 0;border:1px solid #dce4ef;border-radius:8px;overflow:hidden}.hr-tree-title{background:#f1f5fa;padding:10px;font-weight:700}.hr-tree-children{margin-left:15px;border-left:1px solid #dbe4ef}.hr-tree-row .btn{padding:5px 8px;font-size:12px}.hr-tree-row .btn:disabled{opacity:.35;cursor:not-allowed}.hr-tree-folder{background:#f8faff}.hr-tree-form{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:12px 0}.hr-tree-form label{display:flex;flex-direction:column;gap:5px;font-size:12px}.hr-tree-form input,.hr-tree-form select{max-width:260px}
 </style>
+<style id="hrOrgChartR7Style">
+/* Department organization chart. Names and role come from existing employee records.
+   Only the per-person work assignment is new shared data. */
+.hr-oc-filter{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:0 0 15px}
+.hr-oc-filter label{display:flex;flex-direction:column;gap:5px;min-width:180px;flex:1;font-size:12px;font-weight:700;color:#40506a}
+.hr-oc-filter select{width:100%;min-width:0}
+.hr-oc-intro{font-size:12px;color:#64748b;line-height:1.6;margin:9px 0 14px}
+.hr-oc-edit{border:1px solid #dce5f2;border-radius:11px;padding:12px 15px;margin:0 0 18px;background:#fcfdff}
+.hr-oc-edit summary{font-weight:800;color:#25436d;cursor:pointer;line-height:1.6}
+.hr-oc-edit .tablewrap{max-height:320px;overflow:auto;margin-top:12px}
+.hr-oc-edit table{font-size:12px;width:100%}
+.hr-oc-edit table td,.hr-oc-edit table th{padding:8px}
+.hr-oc-edit input[data-hr-oc-task]{width:100%;min-width:180px;max-width:none;font:inherit}
+.hr-oc-edit-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:11px}
+.hr-oc-board{background:#fff;border:1px solid #dfe7f1;border-radius:12px;padding:24px 21px 26px;color:#1c293d;min-width:0}
+.hr-oc-board-top{text-align:center;padding-bottom:11px}
+.hr-oc-board-kicker{font-size:11px;letter-spacing:.1em;color:#62738c;font-weight:800}
+.hr-oc-board-title{font-size:25px;font-weight:850;line-height:1.4;margin:3px 0;color:#152b47;overflow-wrap:anywhere}
+.hr-oc-board-meta{font-size:12px;color:#52627a}
+.hr-oc-trunk{width:2px;height:22px;background:#95a5bb;margin:0 auto}
+.hr-oc-groups{display:grid;grid-template-columns:repeat(var(--oc-cols,3),minmax(0,1fr));gap:20px;align-items:start;position:relative;padding-top:17px}
+.hr-oc-groups:before{content:'';position:absolute;top:0;left:calc(50% / var(--oc-cols,3));right:calc(50% / var(--oc-cols,3));border-top:2px solid #a6b5c9}
+.hr-oc-group{min-width:0;border:1px solid #d5dfed;border-radius:9px;position:relative;background:#f9fbff;padding:13px 11px 12px}
+.hr-oc-group:before{content:'';position:absolute;top:-17px;height:17px;left:50%;border-left:2px solid #a6b5c9}
+.hr-oc-group-title{background:#eaf1fc;color:#1f426f;border:1px solid #c7d9f0;border-radius:7px;text-align:center;padding:8px 4px;font-weight:800;font-size:13px;line-height:1.4}
+.hr-oc-group-count{text-align:center;font-size:10px;color:#62758e;margin:5px 0 9px}
+.hr-oc-members{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:9px;align-items:start}
+.hr-oc-person{border:1px solid #cbd7e6;border-radius:7px;background:#fff;overflow:hidden;min-width:0;text-align:center;break-inside:avoid}
+.hr-oc-person.leader{border:2px solid #e0a72a;box-shadow:0 0 0 1px #fff3ce}
+.hr-oc-person-name{display:flex;justify-content:center;align-items:center;gap:3px;flex-wrap:wrap;padding:6px 4px 2px;font-weight:800;font-size:13px;min-height:26px}
+.hr-oc-person-no{color:#64748b;font-size:10px;line-height:1.5;padding:0 5px 5px}
+.hr-oc-photo{height:102px;background:#eef3f8;display:flex;align-items:center;justify-content:center;margin:0 7px 7px;border-radius:4px;overflow:hidden}
+.hr-oc-photo img{width:100%;height:100%;object-fit:cover;object-position:center 20%}
+.hr-oc-photo .hr-oc-photo-status{font-size:10px;color:#738397;padding:3px;line-height:1.4}
+.hr-oc-person-rank,.hr-oc-person-role,.hr-oc-person-task{line-height:1.35;padding:2px 5px;font-size:10px;overflow-wrap:anywhere}
+.hr-oc-person-rank{color:#354a65;font-weight:700}
+.hr-oc-person-role{color:#52627b}
+.hr-oc-person-task{background:#eff4fb;color:#2b527d;margin-top:6px;padding:5px 3px}
+.hr-oc-empty{padding:40px;text-align:center;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:9px}
+#hrOcPrintSheet{display:none}
+@media(max-width:1350px){.hr-oc-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.hr-oc-groups:before{display:none}}
+@media(max-width:740px){.hr-oc-groups{grid-template-columns:1fr}.hr-oc-groups:before,.hr-oc-group:before{display:none}.hr-oc-board{padding:13px}.hr-oc-members{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{
+ @page{size:A3 landscape;margin:8mm}
+ body.hr-oc-printing{margin:0!important;padding:0!important;background:#fff!important;width:auto!important;height:auto!important;overflow:hidden!important;font-size:0!important}
+ body.hr-oc-printing .shell,body.hr-oc-printing #modalWrap,body.hr-oc-printing #hrRecordOverlay,body.hr-oc-printing .hr-bulk-backdrop{display:none!important}
+ body.hr-oc-printing #hrOcPrintSheet{display:block!important;font-size:14px!important;position:relative!important;box-sizing:border-box!important;width:400mm!important;height:277mm!important;max-width:400mm!important;max-height:277mm!important;overflow:hidden!important;background:#fff!important;margin:0!important;padding:0!important;break-inside:avoid!important;page-break-after:avoid!important}
+ body.hr-oc-printing #hrOcPrintContent{position:absolute;left:0;top:0;width:1300px;transform-origin:left top!important}
+ body.hr-oc-printing .hr-oc-board{border:0!important;border-radius:0!important;box-shadow:none!important;padding:4px 10px 4px!important;min-width:0!important}
+ body.hr-oc-printing .hr-oc-groups{grid-template-columns:repeat(var(--oc-cols,3),minmax(0,1fr))!important;gap:14px!important}
+ body.hr-oc-printing .hr-oc-groups:before{display:block!important}
+ body.hr-oc-printing .hr-oc-group:before{display:block!important}
+ body.hr-oc-printing .hr-oc-photo{height:100px!important}
+ body.hr-oc-printing .hr-oc-person{break-inside:avoid!important}
+ body.hr-oc-printing *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+}
+</style>
+<script id="hrOrgChartR7Script">
+/* Independent department organization chart - one read-only private photo fetch per visible employee (memory-cached).
+   New shared state: db.settings.orgChartTaskAssignmentsV1. Never changes employee, roster, history or snapshot records. */
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart';
+ const escapeText=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const str=x=>String(x??'').trim();
+ const organizationKey=e=>[str(e.corporation),str(e.headquarters),str(e.department)].join('\u241f');
+ const active=e=>e&&str(e.status)!=='퇴사'; // Scheduled departure is never an actual exit.
+ const people=()=>Array.isArray(db.employees)?db.employees:[];
+ const byId=id=>document.getElementById(id);
+ let chosenCorp='',chosenHQ='',chosenDept='',imageRound=0,photoPromise=Promise.resolve(),printing=false;
+ const cache=new Map();
+ const permitted=()=>Boolean(window.__hrCloudConnected?.());
+ const ready=()=>Boolean(permitted()&&(!window.__hrMonthCloud?.ready||window.__hrMonthCloud.ready()));
+ function purgePhotos(){for(const v of cache.values())if(v?.url)URL.revokeObjectURL(v.url);cache.clear();}
+ window.addEventListener('pagehide',purgePhotos);
+ function recordedWork(e){
+  const no=str(e.employee_no);const value=db.settings?.orgChartTaskAssignmentsV1?.[no];
+  if(!value||typeof value!=='object'||value.unitKey!==organizationKey(e))return '';
+  return str(value.task);
+ }
+ function normalizeSelection(){
+  const rows=people().filter(active);
+  const unique=(items)=>[...new Set(items.map(str).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
+  const corps=unique(rows.map(e=>e.corporation));if(!corps.includes(chosenCorp))chosenCorp=corps[0]||'';
+  const inCorp=rows.filter(e=>str(e.corporation)===chosenCorp);
+  const hqs=unique(inCorp.map(e=>e.headquarters));if(!hqs.includes(chosenHQ))chosenHQ=hqs[0]||'';
+  const inHq=inCorp.filter(e=>str(e.headquarters)===chosenHQ);
+  const depts=unique(inHq.map(e=>e.department));if(!depts.includes(chosenDept))chosenDept=depts[0]||'';
+  return {rows:inHq.filter(e=>str(e.department)===chosenDept),corps,hqs,depts};
+ }
+ const options=(items,chosen)=>items.map(v=>`<option value="${escapeText(v)}" ${v===chosen?'selected':''}>${escapeText(v)}</option>`).join('');
+ function rank(e){return str(e.grade)||'미지정';}
+ function role(e){const leader=str(e.field_leader_role);return leader&&leader!=='미지정'&&leader!=='직책 해제'?leader:(str(e.position)||'미지정');}
+ function leader(e){return /그룹장|파트장|라인장|직장|반장|조장|책임자|관리자|팀장/.test(role(e));}
+ function sorted(rows){return rows.slice().sort((a,b)=>Number(leader(b))-Number(leader(a))||str(a.employee_no).localeCompare(str(b.employee_no),'ko',{numeric:true}));}
+ function card(e){const no=str(e.employee_no),id=str(e.id),task=recordedWork(e);return `<article class="hr-oc-person ${leader(e)?'leader':''}" data-oc-card="${escapeText(no)}"><div class="hr-oc-person-name">${escapeText(e.name||'성명 미등록')}</div><div class="hr-oc-person-no">${escapeText(no||'사번 미등록')}</div><div class="hr-oc-photo" data-oc-photo="${escapeText(id)}"><span class="hr-oc-photo-status">사진 확인 중</span></div><div class="hr-oc-person-rank">직급 ${escapeText(rank(e))}</div><div class="hr-oc-person-role">직책 ${escapeText(role(e))}</div><div class="hr-oc-person-task">${escapeText(task||'업무 미지정')}</div></article>`;}
+ function chart(rows){
+  const grouped=new Map();for(const e of rows){const task=recordedWork(e)||'업무 미지정';if(!grouped.has(task))grouped.set(task,[]);grouped.get(task).push(e);}
+  const pairs=[...grouped].sort((a,b)=>(a[0]==='업무 미지정'?1:0)-(b[0]==='업무 미지정'?1:0)||a[0].localeCompare(b[0],'ko'));
+  const count=pairs.length,cols=Math.max(1,Math.min(4,count));
+  return `<div class="hr-oc-board" id="hrOcBoard" role="img" aria-label="${escapeText(chosenCorp+' '+chosenDept+' 조직도')}"><div class="hr-oc-board-top"><div class="hr-oc-board-kicker">DEPARTMENT ORGANIZATION CHART</div><div class="hr-oc-board-title">${escapeText(chosenDept||'부서 선택')}</div><div class="hr-oc-board-meta">${escapeText(chosenCorp)} · ${escapeText(chosenHQ)} · ${rows.length.toLocaleString('ko-KR')}명 · ${new Date().toLocaleDateString('ko-KR')}</div></div>${count?`<div class="hr-oc-trunk"></div><div class="hr-oc-groups" style="--oc-cols:${cols}">${pairs.map(([name,staff])=>`<section class="hr-oc-group"><div class="hr-oc-group-title">${escapeText(name)}</div><div class="hr-oc-group-count">${staff.length}명</div><div class="hr-oc-members">${sorted(staff).map(card).join('')}</div></section>`).join('')}</div>`:'<div class="hr-oc-empty">선택한 부서의 재직 직원이 없습니다.</div>'}</div>`;
+ }
+ function editor(rows){return `<details class="hr-oc-edit" id="hrOcEditor"><summary>업무 구분 입력·수정 (${rows.length}명) — 같은 부서의 직원도 업무별로 나눠 표시할 수 있습니다</summary><p class="hr-oc-intro">업무명 예시: A라인, B라인, 품질검사, 설비관리. 변경 후 [업무 구분 저장]을 누르면 세 명의 공동 사용자에게 공유됩니다. 소속 변경 시 이전 업무는 자동으로 이어지지 않습니다.</p><div class="tablewrap"><table><thead><tr><th>사번</th><th>이름</th><th>직급</th><th>직책</th><th>업무 구분 (직접 입력)</th></tr></thead><tbody>${sorted(rows).map(e=>`<tr><td>${escapeText(e.employee_no)}</td><td>${escapeText(e.name)}</td><td>${escapeText(rank(e))}</td><td>${escapeText(role(e))}</td><td><input data-hr-oc-task="${escapeText(str(e.employee_no))}" maxlength="80" value="${escapeText(recordedWork(e))}" placeholder="예: A라인 / 품질검사"></td></tr>`).join('')}</tbody></table></div><div class="hr-oc-edit-actions"><button type="button" class="btn primary" id="hrOcSaveWork">업무 구분 저장</button><span class="hint">업무 구분만 저장합니다. 기존 직원 인사정보·월말 확정값은 변경하지 않습니다.</span></div></details>`;}
+ function page(){
+  const {rows,corps,hqs,depts}=normalizeSelection();
+  byId('heading').textContent='부서별 조직도';byId('subheading').textContent='등록된 직원 사진을 자동 연결하고 업무별 인원을 구성하여 A3 가로 한 장으로 인쇄합니다.';
+  document.querySelectorAll('.sidebar .nav').forEach(b=>b.classList.toggle('active',b.dataset.view===PAGE));
+  byId('content').innerHTML=`<section class="panel" id="hrOcPage"><div class="report-head"><div><h2>부서별 조직도</h2><div class="hint">실제 퇴사 처리된 직원만 제외하고, 퇴사 예정·휴직·파견 직원은 포함합니다.</div></div><div class="no-print"><button type="button" class="btn primary" id="hrOcPrint" ${rows.length?'':'disabled'}>A3 한 장 인쇄 / PDF 저장</button></div></div><div class="hr-oc-filter"><label>법인<select id="hrOcCorp">${options(corps,chosenCorp)}</select></label><label>본부 / 실<select id="hrOcHQ">${options(hqs,chosenHQ)}</select></label><label>부서<select id="hrOcDept">${options(depts,chosenDept)}</select></label></div><div class="summaryline"><b>현재 ${rows.length}명</b><span class="muted">사진은 기존 직원 사진 관리에 등록된 자료를 사용 · A3 용지 가로 방향 권장</span></div>${editor(rows)}${chart(rows)}</section>`;
+  const round=++imageRound;photoPromise=fillPhotos(round);
+ }
+ async function loadPhotoById(id){
+  if(cache.has(id))return cache.get(id);
+  const api=window.__hrPhotoStorage;if(!api?.ready?.())return {url:null,error:'로그인 필요'};
+  try{const blob=await api.load(id);const item={url:blob?URL.createObjectURL(blob):null,error:null};cache.set(id,item);return item;}
+  catch(e){return {url:null,error:'사진 조회 불가'};}
+ }
+ function mountPhoto(id,round,result){
+  if(view!==PAGE||round!==imageRound)return;
+  const node=[...document.querySelectorAll('#hrOcBoard [data-oc-photo]')].find(el=>el.dataset.ocPhoto===id);if(!node||!node.isConnected)return;
+  if(result.url){node.innerHTML='';const img=document.createElement('img');img.src=result.url;img.alt='등록된 직원 사진';img.loading='eager';node.append(img);}
+  else node.innerHTML=`<span class="hr-oc-photo-status">${escapeText(result.error||'사진 미등록')}</span>`;
+ }
+ async function fillPhotos(round){
+  if(!permitted()){purgePhotos();return;}
+  const ids=[...new Set([...document.querySelectorAll('#hrOcBoard [data-oc-photo]')].map(n=>n.dataset.ocPhoto).filter(id=>/^\d{1,20}$/.test(id)))];
+  let offset=0;await Promise.all(Array.from({length:Math.min(4,ids.length)},async()=>{
+   while(offset<ids.length){const id=ids[offset++];const result=await loadPhotoById(id);mountPhoto(id,round,result);}
+  }));
+ }
+ function saveWork(){
+  if(!ready())return alert('공동 DB 저장 완료를 확인한 후 업무를 저장해 주세요. 입력 내용은 유지됩니다.');
+  const inputs=[...document.querySelectorAll('#hrOcEditor input[data-hr-oc-task]')];
+  const current=normalizeSelection().rows;
+  const byNumber=new Map(current.map(e=>[str(e.employee_no),e]));
+  const changes=[];
+  for(const input of inputs){const no=input.dataset.hrOcTask,e=byNumber.get(no),newValue=str(input.value),oldValue=e?recordedWork(e):'';
+   if(!e||!no||newValue.length>80)return alert('직원의 사번 또는 업무 길이를 확인해 주세요.');
+   if(newValue!==oldValue)changes.push({no,unitKey:organizationKey(e),task:newValue});
+  }
+  if(!changes.length)return alert('변경된 업무 구분이 없습니다.');
+  db.settings??={};const work=db.settings.orgChartTaskAssignmentsV1&&typeof db.settings.orgChartTaskAssignmentsV1==='object'&&!Array.isArray(db.settings.orgChartTaskAssignmentsV1)?db.settings.orgChartTaskAssignmentsV1:{};
+  db.settings.orgChartTaskAssignmentsV1=work;
+  for(const c of changes){if(c.task)work[c.no]={unitKey:c.unitKey,task:c.task};else delete work[c.no];}
+  commit('부서별 조직도 업무 배치 변경',`${chosenCorp} / ${chosenDept} · ${changes.length}명`);
+  byId('hrOcEditor')?.setAttribute('open','');
+ }
+ const closePrint=()=>{document.body.classList.remove('hr-oc-printing');byId('hrOcPrintSheet')?.remove();printing=false;const btn=byId('hrOcPrint');if(btn){btn.disabled=false;btn.textContent='A3 한 장 인쇄 / PDF 저장';}};
+ window.addEventListener('afterprint',closePrint);
+ async function preparePrint(){
+  const board=byId('hrOcBoard');if(!board)return false;
+  await photoPromise;
+  if(!board.isConnected||view!==PAGE)return false;
+  byId('hrOcPrintSheet')?.remove();
+  const sheet=document.createElement('div');sheet.id='hrOcPrintSheet';sheet.setAttribute('aria-label','A3 부서별 조직도 인쇄');
+  const inner=document.createElement('div');inner.id='hrOcPrintContent';inner.append(board.cloneNode(true));sheet.append(inner);document.body.append(sheet);
+  // Temporarily make the print sheet measurable without displaying it to users.
+  sheet.style.cssText='display:block;position:absolute;left:-99999px;top:0;visibility:hidden;width:400mm;height:277mm;overflow:hidden';
+  const printGroups=inner.querySelectorAll('.hr-oc-group').length;
+  const printCols=Math.max(1,Math.min(8,printGroups));
+  const innerGrid=inner.querySelector('.hr-oc-groups');
+  if(innerGrid)innerGrid.style.setProperty('--oc-cols',String(printCols));
+  inner.style.width=Math.max(1300,printCols*320)+'px';
+  // 404 x 281 mm printable on landscape A3 with 8mm margins (CSS 96 dpi), 1.3% breathing room.
+  const w=400/25.4*96, h=277/25.4*96;
+  const maxW=Math.max(1300,printCols*320,inner.scrollWidth), maxH=Math.max(1,inner.scrollHeight);
+  const scale=Math.min(w/maxW,h/maxH,1.0)*.986;
+  inner.style.transform=`scale(${Math.max(.001,scale).toFixed(5)})`;
+  inner.style.left=Math.max(0,Math.round((w-maxW*scale)/2))+'px';
+  sheet.removeAttribute('style');
+  document.body.classList.add('hr-oc-printing');
+  const imgs=[...inner.querySelectorAll('img')];await Promise.allSettled(imgs.map(im=>im.decode?im.decode():Promise.resolve()));
+  window.__hrOcPrintMetrics={scale,layoutWidth:maxW,layoutHeight:maxH,printWidth:w,printHeight:h,employeeCards:inner.querySelectorAll('.hr-oc-person').length};
+  return true;
+ }
+ async function runPrint(){
+  if(!permitted())return alert('공동 DB에 로그인한 후 조직도를 인쇄할 수 있습니다.');
+  if(printing)return;printing=true;
+  const button=byId('hrOcPrint');if(button){button.disabled=true;button.textContent='사진 준비 중…';}
+  try{const okay=await preparePrint();if(!okay){closePrint();return;}window.print();}
+  catch(e){closePrint();alert('인쇄 화면을 준비하지 못했습니다: '+String(e?.message||e));}
+ }
+ // Register before menu layout initialization, so it is movable in existing menu management.
+ function addNav(){const parent=[...document.querySelectorAll('.sidebar .nav-folder')].find(f=>f.querySelector(':scope > .folder-head')?.textContent.includes('인원관리'));const list=parent?.querySelector(':scope > .folder-items');if(!list)return;
+  let b=list.querySelector('[data-view="'+PAGE+'"]');if(!b){b=document.createElement('button');b.type='button';b.className='nav';b.dataset.view=PAGE;b.textContent='부서별 조직도';const first=list.querySelector('[data-view="employees"]');if(first)first.after(b);else list.append(b);b.addEventListener('click',()=>setView(PAGE));}
+ }
+ names[PAGE]=['부서별 조직도','법인·부서별 직원과 업무 구분, 사진을 확인하고 A3 한 장으로 인쇄합니다.'];addNav();
+ const renderPrevious=render,viewPrevious=setView;
+ render=function(){if(view!==PAGE)return renderPrevious.apply(this,arguments);if(!permitted()){purgePhotos();view='cloud';return renderPrevious.apply(this,arguments);}page();};
+ setView=function(v){if(v!==PAGE)return viewPrevious.apply(this,arguments);if(!permitted())return viewPrevious.call(this,'cloud');view=PAGE;return render();};
+ document.addEventListener('change',e=>{if(view!==PAGE)return;if(e.target.id==='hrOcCorp'){chosenCorp=e.target.value;chosenHQ='';chosenDept='';render();}else if(e.target.id==='hrOcHQ'){chosenHQ=e.target.value;chosenDept='';render();}else if(e.target.id==='hrOcDept'){chosenDept=e.target.value;render();}});
+ document.addEventListener('click',e=>{if(view!==PAGE)return;if(e.target.closest('#hrOcSaveWork')){e.preventDefault();saveWork();}else if(e.target.closest('#hrOcPrint')){e.preventDefault();runPrint();}});
+ window.__hrOrgChart={getSelected:()=>({corporation:chosenCorp,headquarters:chosenHQ,department:chosenDept}),getWork:e=>recordedWork(e),render:()=>render(),preparePrint,closePrint,clearPhotoCache:purgePhotos,photoStatus:()=>({cached:cache.size}),getPrintMetrics:()=>window.__hrOcPrintMetrics};
+})();
+</script>
+
 <script id="hrMenuTreeV2">
 (function(){
 'use strict';
