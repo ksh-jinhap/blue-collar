@@ -7796,4 +7796,112 @@ addButtons();
  window.__hrCurrentMonthAuditV1={calculate:auditMonth};
 })();
 </script>
+<script id="hrCurrentMonthAuditV3">
+/* Month-end reconciliation v3: report historical roster ghosts separately from
+   unexplained current-month changes. Purely read-only; never rewrite counts. */
+(function(){
+ 'use strict';
+ const plain=v=>String(v??'').trim();
+ const esc=v=>plain(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const dateOk=v=>{const s=plain(v).slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00Z');return !isNaN(d.valueOf())&&d.toISOString().slice(0,10)===s;};
+ const asDate=v=>dateOk(v)?plain(v).slice(0,10):'';
+ const exitDateOf=e=>{const direct=asDate(e?.exit_date);if(direct)return direct;try{return typeof exitDate==='function'?asDate(exitDate(e)):'';}catch(_){return '';}};
+ const idOf=r=>plain(r?.id),noOf=r=>plain(r?.employee_no);
+ const same=(a,b)=>!!(idOf(a)&&idOf(b)&&idOf(a)===idOf(b) || noOf(a)&&noOf(b)&&noOf(a)===noOf(b));
+ const ymd=(y,m)=>`${y}-${String(m).padStart(2,'0')}`;
+ const L={
+  title:'\uc774\ubc88 \ub2ec \uc778\uc6d0 \uc99d\uac10 \ucc28\uc774 \uc810\uac80',
+  summary:'\ucc28\uc774 \uc6d0\uc778 \uc810\uac80 \uc0c1\uc138 \ubcf4\uae30',
+  historical:'\uc804\uc6d4 \ud1f4\uc0ac\uc790\ub294 \ub2f9\uc6d4 \ud1f4\uc0ac\uc790\ub85c \ub2e4\uc2dc \ucc28\uac10\ud558\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4.',
+  previous:'\uc804\uc6d4 \ub9d0 \ud655\uc815',
+  prevDetail:'\uc804\uc6d4 \ub9d0 \uc9c1\uc6d0\ubcc4 \uba85\ub2e8',
+  inferred:'\ud604\uc7ac \ub4f1\ub85d\uc790\uc758 \uc785\ud1f4\uc0ac\uc77c\ub85c \uc5ed\uc0b0\ud55c \uc804\uc6d4 \ub9d0',
+  people:'\uba85',
+  historicalTitle:'\uc804\uc6d4 \ud1f4\uc0ac\uc790\uac00 \ud655\uc815 \uba85\ub2e8\uc5d0 \ub0a8\uc544 \uc788\ub294 \uae30\ub85d',
+  historicalHint:'\uc774 \uc9c1\uc6d0\ub4e4\uc740 \uc804\uc6d4 \ud1f4\uc0ac \uae30\ub85d\uc774 \uc788\uc73c\ubbc0\ub85c \ub2f9\uc6d4 \ud1f4\uc0ac\uc790\uac00 \uc544\ub2d9\ub2c8\ub2e4. \uc800\uc7a5\ub41c \uc804\uc6d4 \uba85\ub2e8\uacfc \ud655\uc815 \uc218\uce58\uc758 \uc815\ud569\uc131\uc744 \ud655\uc778\ud574\uc57c \ud569\ub2c8\ub2e4.',
+  missingTitle:'\uc804\uc6d4 \ub9d0 \uc7ac\uc9c1 \uc608\uc0c1\uc774\ub098 \uc800\uc7a5 \uba85\ub2e8\uc5d0 \uc5c6\ub294 \uc9c1\uc6d0',
+  missingHint:'\uc785\ud1f4\uc0ac\uc77c\ub85c \uc5ed\uc0b0\ud55c \ucd94\uc815\uce58\uc785\ub2c8\ub2e4. \uacfc\uac70 \ubd80\uc11c \ubcc0\uacbd \ub610\ub294 \ub4a4\ub2a6\uc740 \ub4f1\ub85d \uc5ec\ubd80\ub97c \ud655\uc778\ud574 \uc8fc\uc138\uc694.',
+  unknownTitle:'\uc804\uc6d4 \uba85\ub2e8\uc5d0\ub294 \uc788\uc9c0\ub9cc \ud604\uc7ac \ub4f1\ub85d\uc790\uc640 \ub9e4\uce6d\ub418\uc9c0 \uc54a\ub294 \uae30\ub85d',
+  otherTitle:'\uc9c1\uc6d0\ubcc4 \uae30\ub85d\uacfc \ud655\uc815 \uc218\uce58 \ub300\uc870',
+  total:'\uc804\uc6d4 \ud655\uc815 \uc778\uc6d0',
+  details:'\uc804\uc6d4 \uc800\uc7a5 \uba85\ub2e8 \uac74\uc218',
+  suspect:'\uc804\uc6d4 \ud1f4\uc0ac\uc790 \uc911 \uba85\ub2e8\uc5d0 \ub0a8\uc740 \uae30\ub85d',
+  missing:'\uc7ac\uc9c1 \uc608\uc0c1\uc774\ub098 \uba85\ub2e8\uc5d0 \uc5c6\ub294 \uae30\ub85d',
+  compare:'\uc804\uc6d4 \uc785\ud1f4\uc0ac \uc218\uce58 \uc5f0\uc18d\uc131',
+  consistent:'\uc218\uce58\uc0c1 \uc77c\uce58',
+  inconsistent:'\uc218\uce58\uc0c1 \ubd88\uc77c\uce58',
+  noData:'\uc0c1\uc138 \ub9cc\ub4e0 \uba85\ub2e8\uc774 \uc5c6\uc5b4 \ube44\uad50\ud560 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4.',
+  safe:'\uc8fc\uc758: \uc774 \ud654\uba74\uc740 \uc870\ud68c \uc804\uc6a9\uc785\ub2c8\ub2e4. \uadfc\uac70 \ud655\uc778 \uc804\uc5d0 \ud1f4\uc0ac\uc790\ub97c \ub2e4\uc2dc \ucc28\uac10\ud558\uac70\ub098 \uc804\uc6d4 \ud655\uc815 \uc778\uc6d0\uc744 \ubcc0\uacbd\ud558\uc9c0 \ub9c8\uc138\uc694.',
+  guidance:'\uc804\uc6d4 \uc7ac\ud655\uc815 \uc774\ub825, \uc6d4\ub9d0 \uba85\ub2e8, \uc785\ud1f4\uc0ac\uc77c, \ud604\uc7ac \uc9c1\uc6d0 \ub4f1\ub85d \uae30\ub85d\uc744 \uc21c\uc11c\ub300\ub85c \ube44\uad50\ud574 \uc8fc\uc138\uc694.',
+  noIssues:'\ub9cc\uc871\ud558\ub294 \ucd94\uac00 \uc9c1\uc6d0\ubcc4 \ucc28\uc774 \ud6c4\ubcf4\uac00 \uc5c6\uc2b5\ub2c8\ub2e4. \ud655\uc815 \uc218\uce58 \uc790\uccb4\uc758 \uadfc\uac70\ub294 \ubcc4\ub3c4\ub85c \ud655\uc778\ud574\uc57c \ud569\ub2c8\ub2e4.',
+  noRoster:'\uc9c1\uc6d0\ubcc4 \uc6d4\ub9d0 \uba85\ub2e8\uc774 \uc5c6\uc2b5\ub2c8\ub2e4. \uc804\uc6d4 \ud655\uc815 \uc218\uce58\uc640 \uc785\ud1f4\uc0ac\uc77c \ubcc0\uacbd \uc774\ub825\uc744 \ud655\uc778\ud574\uc57c \ud569\ub2c8\ub2e4.',
+  name:'\uc131\uba85',no:'\uc0ac\ubc88',dept:'\ubd80\uc11c',status:'\ucd5c\uadfc \uc0c1\ud0dc',date:'\ud1f4\uc0ac\uc77c',type:'\ud655\uc778 \uc0ac\uc720',
+  preExit:'\uc804\uc6d4 \ud1f4\uc0ac \uae30\ub85d\uc73c\ub85c \ud655\uc778\ub428 (\ub2f9\uc6d4 \uc778\uc6d0 \ucc28\uac10 \ub300\uc0c1 \uc544\ub2d8)',
+  futureHire:'\uc804\uc6d4 \ub9d0 \uc774\ud6c4 \uc785\uc0ac\uc77c \uae30\ub85d',
+  absent:'\uc804\uc6d4 \ub9d0 \uc7ac\uc9c1 \ucd94\uc815, \uae30\uc874 \uba85\ub2e8\uc5d0\uc11c \uc870\ud68c\ub418\uc9c0 \uc54a\uc74c',
+  notFound:'\ud604\uc7ac \uc9c1\uc6d0 \ub4f1\ub85d \uc815\ubcf4\uc640 \ub9e4\uce6d\ub418\uc9c0 \uc54a\uc74c',
+  futureStatus:'\uc804\uc6d4 \ub9d0 \uc774\ud6c4 \ub4f1\ub85d\ub41c \uc815\ubcf4\uc640 \ubc1c\uc0dd \uc2dc\uc810 \uc7ac\ud655\uc778 \ud544\uc694'
+ };
+ const getPrev=(y,m)=>{const d=m===1?{year:y-1,month:12}:{year:y,month:m-1};const s=(db.snapshots||[]).find(x=>Number(x.year)===d.year&&Number(x.month)===d.month);return {...d,s};};
+ const nowKst=()=>{const t=typeof hrTodayKst==='function'?hrTodayKst():null;if(t?.year&&t?.month)return t;const v=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric'}).formatToParts(new Date()).map(x=>[x.type,Number(x.value)]));return {year:v.year,month:v.month};};
+ function evaluate(){
+  if(typeof db==='undefined'||typeof window.__hrCurrentMonthAuditV1?.calculate!=='function')return null;
+  const calc=window.__hrCurrentMonthAuditV1.calculate();if(!calc||calc.difference===0)return null;
+  const current=nowKst(),p=getPrev(current.year,current.month);if(!p.s)return null;
+  const monthEnd=new Date(Date.UTC(p.year,p.month,0)).toISOString().slice(0,10);
+  const detail=Array.isArray(p.s.employee_details)?p.s.employee_details:[];
+  const people=Array.isArray(db.employees)?db.employees:[];
+  const byId=new Map(people.filter(e=>idOf(e)).map(e=>[idOf(e),e]));
+  const byNo=new Map(people.filter(e=>noOf(e)).map(e=>[noOf(e),e]));
+  const detailIds=new Set(detail.map(idOf).filter(Boolean));
+  const detailNos=new Set(detail.map(noOf).filter(Boolean));
+  const lookup=r=>byId.get(idOf(r))||byNo.get(noOf(r));
+  const inDetail=e=>!!(idOf(e)&&detailIds.has(idOf(e)) || noOf(e)&&detailNos.has(noOf(e)));
+  const isPrior=e=>{const h=asDate(e?.hire_date),ex=exitDateOf(e);return !!h&&h<=monthEnd&&(ex?ex>monthEnd:e.status!=='\ud1f4\uc0ac');};
+  const stale=[],unknown=[],future=[];
+  for(const r of detail){
+   const e=lookup(r);if(!e){unknown.push({person:r,reason:L.notFound});continue;}
+   const h=asDate(e.hire_date),ex=exitDateOf(e);
+   if(ex&&ex<=monthEnd){stale.push({person:e,reason:L.preExit});continue;}
+   if(h&&h>monthEnd){future.push({person:e,reason:L.futureHire});}
+  }
+  const absent=Array.isArray(p.s.employee_details)?people.filter(e=>isPrior(e)&&!inDetail(e)).map(e=>({person:e,reason:L.absent})):[];
+  const older=getPrev(p.year,p.month);
+  const olderHead=older.s?Number(window.__hrConfirmed2026?.head(older.year,older.month)??older.s.hr_confirmed_headcount??older.s.total):null;
+  const pFlow=window.__hrConfirmed2026?.flow(p.year,p.month)||p.s.hr_confirmed_flow||null;
+  const pHires=Number(pFlow?.hires),pExits=Number(pFlow?.exits);
+  const flowConsistent=Number.isFinite(olderHead)&&Number.isFinite(pHires)&&Number.isFinite(pExits)?olderHead+pHires-pExits===calc.previous:null;
+  const head=Number(calc.previous);
+  const reconstructed=people.filter(isPrior).length;
+  return {...calc,asOf:monthEnd,details:detail.length,hasDetails:Array.isArray(p.s.employee_details),stale,unknown,future,absent,reconstructed,flowConsistent,olderHead,previousFlow:{hires:pHires,exits:pExits},month:p.month,year:p.year};
+ }
+ function tableRows(items){
+  return '<div class="tablewrap"><table><thead><tr><th>'+L.no+'</th><th>'+L.name+'</th><th>'+L.dept+'</th><th>'+L.date+'</th><th>'+L.type+'</th></tr></thead><tbody>'+items.slice(0,40).map(x=>{const e=x.person;return '<tr><td>'+esc(e.employee_no)+'</td><td>'+esc(e.name)+'</td><td>'+esc(e.department)+'</td><td>'+esc(exitDateOf(e)||'-')+'</td><td>'+esc(x.reason)+'</td></tr>';}).join('')+'</tbody></table></div>';
+ }
+ function update(){
+  if(view!=='trends'||!window.__hrCloudConnected?.())return;
+  const root=document.getElementById('hrCurrentFlowAudit');if(!root)return;
+  const a=evaluate();if(!a)return;
+  const details=root.querySelector('details');if(!details)return;
+  let s='<summary>'+L.summary+'</summary>';
+  s+='<p class="hint">'+L.historical+'</p>';
+  s+='<div class="notice"><b>'+L.otherTitle+'</b><div class="kpirow"><span>'+L.previous+' <strong>'+esc(a.previous)+'</strong>'+L.people+'</span><span>'+L.prevDetail+' <strong>'+(a.hasDetails?esc(a.details):'-')+'</strong>'+L.people+'</span><span>'+L.inferred+' <strong>'+esc(a.reconstructed)+'</strong>'+L.people+'</span></div>';
+  if(a.flowConsistent!==null)s+='<p class="hint">'+L.compare+': '+esc(a.olderHead)+' + '+esc(a.previousFlow.hires)+' - '+esc(a.previousFlow.exits)+' = '+esc(a.previous)+' / '+(a.flowConsistent?L.consistent:L.inconsistent)+'</p>';
+  s+='</div>';
+  if(!a.hasDetails)s+='<p class="notice">'+L.noRoster+'</p>';
+  if(a.stale.length){s+='<h4>'+L.historicalTitle+' ('+a.stale.length+L.people+')</h4><p class="hint">'+L.historicalHint+'</p>'+tableRows(a.stale);}
+  if(a.absent.length){s+='<h4>'+L.missingTitle+' ('+a.absent.length+L.people+')</h4><p class="hint">'+L.missingHint+'</p>'+tableRows(a.absent);}
+  if(a.unknown.length||a.future.length){s+='<h4>'+L.unknownTitle+' ('+(a.unknown.length+a.future.length)+L.people+')</h4>'+tableRows([...a.unknown,...a.future]);}
+  if(a.hasDetails&&!a.stale.length&&!a.absent.length&&!a.unknown.length&&!a.future.length)s+='<p class="hint">'+L.noIssues+'</p>';
+  s+='<p class="hint">'+L.guidance+'</p><p class="hint">'+L.safe+'</p>';
+  details.innerHTML=s;
+  root.dataset.hrMonthAuditVersion='3';
+ }
+ const prevRender=render;
+ render=function(){const result=prevRender.apply(this,arguments);update();return result;};
+ window.__hrCurrentMonthAuditV3={evaluate,update};
+ update();
+})();
+
+</script>
 </body></html>
