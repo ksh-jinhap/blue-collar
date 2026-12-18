@@ -7515,6 +7515,10 @@ window.__hrSystemHealth={scan};
   const printCols=Math.max(1,Math.min(8,printGroups));
   const innerGrid=inner.querySelector('.hr-oc-groups');
   if(innerGrid)innerGrid.style.setProperty('--oc-cols',String(printCols));
+  const freePrintCanvas=inner.querySelector('.hr-oc-r8-free-canvas');if(freePrintCanvas){
+   let used=280;for(const item of freePrintCanvas.querySelectorAll('[data-oc-move-item]')){const top=parseFloat(item.style.top)||0;used=Math.max(used,top+(item.dataset.ocMoveItem==='person'?234:38)+20);}
+   freePrintCanvas.style.height=Math.ceil(used)+'px';
+  }
   inner.style.width=Math.max(1300,printCols*320)+'px';
   // 404 x 281 mm printable on landscape A3 with 8mm margins (CSS 96 dpi), 1.3% breathing room.
   const w=400/25.4*96, h=277/25.4*96;
@@ -7546,6 +7550,212 @@ window.__hrSystemHealth={scan};
  document.addEventListener('change',e=>{if(view!==PAGE)return;if(e.target.id==='hrOcCorp'){chosenCorp=e.target.value;chosenHQ='';chosenDept='';render();}else if(e.target.id==='hrOcHQ'){chosenHQ=e.target.value;chosenDept='';render();}else if(e.target.id==='hrOcDept'){chosenDept=e.target.value;render();}});
  document.addEventListener('click',e=>{if(view!==PAGE)return;if(e.target.closest('#hrOcSaveWork')){e.preventDefault();saveWork();}else if(e.target.closest('#hrOcPrint')){e.preventDefault();runPrint();}});
  window.__hrOrgChart={getSelected:()=>({corporation:chosenCorp,headquarters:chosenHQ,department:chosenDept}),getWork:e=>recordedWork(e),render:()=>render(),preparePrint,closePrint,clearPhotoCache:purgePhotos,photoStatus:()=>({cached:cache.size}),getPrintMetrics:()=>window.__hrOcPrintMetrics};
+})();
+</script>
+
+
+<style id="hrOrgChartR8Style">
+.hr-oc-r8-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 11px;padding:11px 12px;background:#f5f8ff;border:1px solid #dbe6f5;border-radius:10px}
+.hr-oc-r8-toolbar .btn{font-size:12px;padding:7px 12px}
+.hr-oc-r8-toolbar .hr-oc-r8-message{font-size:12px;color:#546581;flex:1;min-width:240px}
+.hr-oc-r8-toolbar .hr-oc-r8-dirty{color:#9a3a1e;font-weight:700}
+.hr-oc-r8-toolbar .btn:disabled{opacity:.55;cursor:not-allowed}
+.hr-oc-r8-card-controls{display:flex;justify-content:center;gap:5px;margin:2px 6px 6px}
+.hr-oc-r8-card-edit,.hr-oc-r8-move-handle{font:inherit;font-size:10px;line-height:1.35;border:1px solid #b7c8dd;background:#eef4fc;color:#274772;border-radius:5px;padding:3px 6px;cursor:pointer}
+.hr-oc-r8-move-handle{background:#fff7e6;border-color:#e4c47c;color:#67490f;touch-action:none;cursor:grab;user-select:none}
+.hr-oc-r8-move-handle:active{cursor:grabbing}
+.hr-oc-r8-note{font-size:10px;padding:3px 4px;color:#40536d;overflow-wrap:anywhere;line-height:1.25}
+.hr-oc-r8-editor{margin:0 0 15px;padding:13px 14px;background:#fff;border:1px solid #c6d6ea;border-radius:10px;box-shadow:0 5px 18px #20385812}
+.hr-oc-r8-editor[hidden]{display:none!important}
+.hr-oc-r8-editor-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;font-weight:800}
+.hr-oc-r8-editor-fields{display:grid;grid-template-columns:repeat(4,minmax(140px,1fr));gap:10px;margin:10px 0}
+.hr-oc-r8-editor-fields label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;color:#334966}
+.hr-oc-r8-editor-fields input{width:100%;min-width:0;font-size:13px}
+.hr-oc-r8-editor-info{color:#64748b;font-size:12px;line-height:1.6}
+.hr-oc-r8-editor-actions{display:flex;align-items:center;gap:8px;margin-top:11px}
+.hr-oc-r8-free-viewport{overflow:auto;max-width:100%;border-radius:8px}
+.hr-oc-r8-free-canvas{position:relative;width:1300px;box-sizing:border-box;border:1px dashed #aebfda;background-color:#fbfdff;background-image:linear-gradient(to right,#ebf0f8 1px,transparent 1px),linear-gradient(to bottom,#ebf0f8 1px,transparent 1px);background-size:20px 20px;min-height:280px}
+.hr-oc-r8-free-canvas>.hr-oc-person{position:absolute!important;box-sizing:border-box;width:132px!important;height:234px!important;display:flex;flex-direction:column;overflow:hidden;z-index:2;touch-action:pan-x pan-y}
+.hr-oc-r8-free-canvas>.hr-oc-person .hr-oc-photo{height:88px;flex:0 0 88px}
+.hr-oc-r8-free-canvas>.hr-oc-person .hr-oc-person-name{font-size:12px;min-height:19px;padding:4px 2px 0}
+.hr-oc-r8-free-canvas>.hr-oc-person .hr-oc-person-no{font-size:9px;padding-bottom:3px}
+.hr-oc-r8-free-canvas>.hr-oc-person .hr-oc-person-rank,.hr-oc-r8-free-canvas>.hr-oc-person .hr-oc-person-role{font-size:10px;padding:1px 3px}
+.hr-oc-r8-free-canvas>.hr-oc-person .hr-oc-person-task{font-size:10px;margin-top:2px;padding:3px 2px;max-height:27px;overflow:hidden}
+.hr-oc-r8-free-canvas>.hr-oc-person .hr-oc-r8-card-controls{order:-1;margin:4px 3px 0;flex:0 0 20px}
+.hr-oc-r8-free-canvas>.hr-oc-person .hr-oc-r8-note{max-height:26px;overflow:hidden;margin-top:auto}
+.hr-oc-r8-free-group{position:absolute;box-sizing:border-box;padding:5px 8px;background:#eaf1fc;color:#1d4371;border:1px solid #a5bcdc;border-radius:7px;font-size:12px;font-weight:800;text-align:center;z-index:1;min-height:31px;display:flex;align-items:center;gap:6px;justify-content:center}
+.hr-oc-r8-free-group .hr-oc-r8-move-handle{font-size:10px;padding:2px 5px}
+.hr-oc-r8-free-canvas .hr-oc-r8-dragging{z-index:10!important;box-shadow:0 7px 21px #28559640;outline:2px solid #3b82f6}
+.hr-oc-r8-free-viewport .hr-oc-person-rank,.hr-oc-r8-free-viewport .hr-oc-person-role,.hr-oc-r8-free-viewport .hr-oc-person-task{white-space:normal}
+@media(max-width:900px){.hr-oc-r8-editor-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){.hr-oc-r8-editor-fields{grid-template-columns:1fr}.hr-oc-r8-toolbar .hr-oc-r8-message{min-width:0}}
+@media print{
+ body.hr-oc-printing .hr-oc-r8-toolbar,body.hr-oc-printing .hr-oc-r8-editor,body.hr-oc-printing .hr-oc-r8-card-controls{display:none!important}
+ body.hr-oc-printing .hr-oc-r8-free-viewport{overflow:visible!important;max-width:none!important;border:0!important}
+ body.hr-oc-printing .hr-oc-r8-free-canvas{background:#fff!important;border:0!important;width:1300px!important}
+ body.hr-oc-printing .hr-oc-r8-free-group .hr-oc-r8-move-handle{display:none!important}
+ body.hr-oc-printing .hr-oc-r8-free-canvas>.hr-oc-person{height:234px!important}
+ body.hr-oc-printing .hr-oc-r8-free-canvas>.hr-oc-person .hr-oc-r8-card-controls{display:none!important}
+}
+</style>
+
+
+<script id="hrOrgChartR8Script">
+/* R8 overlay: moves and display-only labels are stored in the existing shared JSON; employee master, history and monthly snapshots remain untouched. */
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart', CW=1300, CARD_W=132, CARD_H=234, GAP=10;
+ const L={
+  edit:'\ud45c\uc2dc \ub0b4\uc6a9 \uc218\uc815',editTitle:'\uc870\uc9c1\ub3c4 \uc9c1\uc6d0 \ud45c\uc2dc\ub0b4\uc6a9 \uc218\uc815',task:'\uc5c5\ubb34 \uad6c\ubd84',rank:'\uc870\uc9c1\ub3c4 \ud45c\uc2dc\uc6a9 \uc9c1\uae09',role:'\uc870\uc9c1\ub3c4 \ud45c\uc2dc\uc6a9 \uc9c1\ucc45',note:'\ub2f4\ub2f9 \uc5c5\ubb34 \uc124\uba85',name:'\uc774\ub984',no:'\uc0ac\ubc88',help:'\uc778\uc0ac\uae30\ub85d\uce74\ub4dc \uc6d0\ubcf8\uc740 \ubcc0\uacbd\ub418\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4. \uc870\uc9c1\ub3c4\uc5d0 \ud45c\uc2dc\ub418\ub294 \ub0b4\uc6a9\ub9cc \uc218\uc815\ud569\ub2c8\ub2e4.',save:'\ud45c\uc2dc \ub0b4\uc6a9 \uc800\uc7a5',close:'\ub2eb\uae30',mode:'\uc790\uc720 \ubc30\uce58 \ud3b8\uc9d1',auto:'\uc790\ub3d9 \ubc30\uce58 \ubcf4\uae30',saveLayout:'\uc704\uce58 \uc800\uc7a5',reset:'\uc790\ub3d9 \ubc30\uce58\ub85c \ucd08\uae30\ud654',layoutGuide:'\uce74\ub4dc \uc0c1\ub2e8\uc758 \uc774\ub3d9 \uc190\uc7a1\uc774\ub97c \ub04c\uc5b4\uc11c \uc704\uce58\ub97c \ubc14\uafb8\uc138\uc694. \uc5c5\ubb34\uba85\uc740 \uce74\ub4dc\uc758 \uc218\uc815 \ubc84\ud2bc\uc5d0\uc11c \ubcc0\uacbd\ud569\ub2c8\ub2e4.',layoutPending:'\uc800\uc7a5\ud558\uc9c0 \uc54a\uc740 \ubc30\uce58 \ubcc0\uacbd\uc0ac\ud56d\uc774 \uc788\uc2b5\ub2c8\ub2e4.',layoutDone:'\ubc30\uce58\ub97c \uacf5\ub3d9 DB\uc5d0 \uc800\uc7a5 \uc694\uccad\ud588\uc2b5\ub2c8\ub2e4. \uc800\uc7a5 \uc644\ub8cc \uc0c1\ud0dc\ub97c \ud655\uc778\ud574 \uc8fc\uc138\uc694.',requireCloud:'\uacf5\ub3d9 DB \uc5f0\uacb0\uacfc \ub3d9\uae30\ud654 \uc644\ub8cc \ud6c4 \ub2e4\uc2dc \uc2dc\ub3c4\ud574 \uc8fc\uc138\uc694.',unsaved:'\uc800\uc7a5\ub418\uc9c0 \uc54a\uc740 \ubc30\uce58 \ubcc0\uacbd\uc0ac\ud56d\uc744 \ubc84\ub9b4\uae4c\uc694?',empty:'\ubcc0\uacbd\ub41c \ub0b4\uc6a9\uc774 \uc5c6\uc2b5\ub2c8\ub2e4.',saveDone:'\ud45c\uc2dc \ub0b4\uc6a9\uc744 \uc800\uc7a5 \uc694\uccad\ud588\uc2b5\ub2c8\ub2e4. \uacf5\ub3d9 DB \uc800\uc7a5 \uc644\ub8cc\ub97c \ud655\uc778\ud574 \uc8fc\uc138\uc694.',autoConfirm:'\ud604\uc7ac \ubd80\uc11c\uc758 \uc790\uc720 \ubc30\uce58 \uc704\uce58\ub97c \uc0ad\uc81c\ud558\uace0 \uc790\ub3d9 \ubc30\uce58\ub85c \ub418\ub3cc\ub9b4\uae4c\uc694?',autoDone:'\uc790\ub3d9 \ubc30\uce58\ub85c \ub418\ub3cc\ub838\uc2b5\ub2c8\ub2e4. \uacf5\ub3d9 DB \uc800\uc7a5 \uc644\ub8cc\ub97c \ud655\uc778\ud574 \uc8fc\uc138\uc694.',workOther:'\uc5c5\ubb34 \ubbf8\uc9c0\uc815',gCount:'\uba85',editHint:'\uc9c1\uae09\u00b7\uc9c1\ucc45\u00b7\uc5c5\ubb34\ub294 \uc774 \uc870\uc9c1\ub3c4\uc5d0\ub9cc \ud45c\uc2dc\ub429\ub2c8\ub2e4.',drag:'\uc774\ub3d9',invalid:'\uc785\ub825 \uae38\uc774\ub97c \ud655\uc778\ud574 \uc8fc\uc138\uc694.',autoLabel:'\uc790\ub3d9 \ubc30\uce58',freeLabel:'\uc790\uc720 \ubc30\uce58',minHelp:'\uc0ac\uc9c4\u00b7\uc0ac\ubc88\u00b7\uc131\uba85\uc740 \uae30\uc874 \uc9c1\uc6d0 \uc790\ub8cc\uc5d0\uc11c \uc790\ub3d9 \uc5f0\uacb0\ub429\ub2c8\ub2e4.'
+ };
+ const $=id=>document.getElementById(id), str=x=>String(x??'').trim();
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const unit=e=>[str(e.corporation),str(e.headquarters),str(e.department)].join('\u241f');
+ const currentKey=()=>{const v=window.__hrOrgChart?.getSelected?.()||{};return [str(v.corporation),str(v.headquarters),str(v.department)].join('\u241f');};
+ const employee=no=>(Array.isArray(db.employees)?db.employees:[]).find(e=>str(e.employee_no)===str(no)&&unit(e)===key);
+ const masterRank=e=>str(e.grade)||'\ubbf8\uc9c0\uc815';
+ const masterRole=e=>{const r=str(e.field_leader_role);return r&&r!=='\ubbf8\uc9c0\uc815'&&r!=='\uc9c1\ucc45 \ud574\uc81c'?r:(str(e.position)||'\ubbf8\uc9c0\uc815');};
+ const override=no=>{const v=db.settings?.orgChartDisplayOverridesV1?.[no];return v&&v.unitKey===key?v:null;};
+ const savedLayout=()=>db.settings?.orgChartLayoutsV1?.[key];
+ const ready=()=>Boolean(window.__hrCloudConnected?.()&&(!window.__hrMonthCloud?.ready||window.__hrMonthCloud.ready()));
+ let key='',mode='auto',dirty=false,pos={},heads={},height=300,editing='',dragging=null,observedLayout='null';
+ const copy=x=>JSON.parse(JSON.stringify(x||{}));
+ const layoutFresh=()=>JSON.stringify(savedLayout()??null)===observedLayout;
+ function restore(){const data=savedLayout();observedLayout=JSON.stringify(data??null);mode=data&&data.mode==='free'?'free':'auto';pos=copy(data?.positions);heads=copy(data?.groups);height=Number.isFinite(data?.height)?Math.max(300,Math.min(18000,data.height)):300;dirty=false;editing='';}
+ function noChange(){if(!dirty)return true;return window.confirm(L.unsaved);}
+ function status(){const label=$('hrOcR8Status');if(label){label.textContent=dirty?L.layoutPending:(mode==='free'?L.layoutGuide:L.minHelp);label.classList.toggle('hr-oc-r8-dirty',dirty);}const b=$('hrOcR8Save');if(b){b.disabled=!dirty||mode!=='free';}}
+ function injectControls(){const board=$('hrOcBoard');if(!board)return;for(const card of board.querySelectorAll('[data-oc-card]')){
+  const no=str(card.dataset.ocCard),e=employee(no);if(!e)continue;
+  const ov=override(no);
+  card.querySelector('.hr-oc-person-rank').textContent='\uc9c1\uae09 '+str(ov?.rank||masterRank(e));
+  card.querySelector('.hr-oc-person-role').textContent='\uc9c1\ucc45 '+str(ov?.role||masterRole(e));
+  const note=str(ov?.note||'');if(note){const el=document.createElement('div');el.className='hr-oc-r8-note';el.textContent=note;card.append(el);}
+  const control=document.createElement('div');control.className='hr-oc-r8-card-controls';
+  control.innerHTML=`<button type="button" class="hr-oc-r8-card-edit" data-oc-edit="${esc(no)}">${L.edit}</button><button type="button" class="hr-oc-r8-move-handle" data-oc-handle="1" title="${L.drag}" aria-label="${L.drag} ${esc(no)}">${L.drag}</button>`;
+  card.append(control);
+  if(mode!=='free')control.querySelector('.hr-oc-r8-move-handle').hidden=true;
+ }}
+ function makeToolbar(){const anchor=$('hrOcPage')?.querySelector('.summaryline');if(!anchor)return;
+  const bar=document.createElement('div');bar.className='hr-oc-r8-toolbar';bar.innerHTML=`<button class="btn" type="button" id="hrOcR8Mode">${mode==='free'?L.auto:L.mode}</button><button class="btn primary" type="button" id="hrOcR8Save" ${mode!=='free'||!dirty?'disabled':''}>${L.saveLayout}</button><button class="btn" type="button" id="hrOcR8Reset" ${mode!=='free'?'disabled':''}>${L.reset}</button><span class="hr-oc-r8-message" id="hrOcR8Status"></span>`;
+  anchor.after(bar);
+  const editor=document.createElement('section');editor.id='hrOcR8Editor';editor.className='hr-oc-r8-editor';editor.hidden=true;
+  editor.innerHTML=`<div class="hr-oc-r8-editor-top"><b>${L.editTitle}</b><button type="button" class="btn" id="hrOcR8Close">${L.close}</button></div><div id="hrOcR8Who" class="hr-oc-r8-editor-info"></div><div class="hr-oc-r8-editor-fields"><label>${L.task}<input id="hrOcR8Task" maxlength="80"></label><label>${L.rank}<input id="hrOcR8Rank" maxlength="45"></label><label>${L.role}<input id="hrOcR8Role" maxlength="45"></label><label>${L.note}<input id="hrOcR8Note" maxlength="120"></label></div><p class="hr-oc-r8-editor-info">${L.help}</p><div class="hr-oc-r8-editor-actions"><button type="button" id="hrOcR8SaveEdit" class="btn primary">${L.save}</button><button type="button" id="hrOcR8Cancel" class="btn">${L.close}</button></div>`;
+  bar.after(editor);status();
+ }
+ function computeDefaults(groups){const cols=Math.max(1,Math.min(4,groups.length)),gap=14,pad=13;
+  const groupW=(CW-pad*2-gap*(cols-1))/cols;let y=20;
+  const outP={},outG={};let maxY=0;
+  for(let offset=0;offset<groups.length;offset+=cols){let rowHeight=0;
+   groups.slice(offset,offset+cols).forEach((g,j)=>{
+    const idx=offset+j,x=pad+j*(groupW+gap),perRow=Math.max(1,Math.floor((groupW-13+GAP)/(CARD_W+GAP)));
+    const cards=[...g.querySelectorAll('[data-oc-card]')];
+    outG[str(g.querySelector('.hr-oc-group-title')?.textContent||L.workOther)]={x:Math.round(x),y:Math.round(y)};
+    for(let i=0;i<cards.length;i++)outP[cards[i].dataset.ocCard]={x:Math.round(x+8+(i%perRow)*(CARD_W+GAP)),y:Math.round(y+43+Math.floor(i/perRow)*(CARD_H+GAP))};
+    const gh=50+Math.ceil(cards.length/perRow)*(CARD_H+GAP)+12;rowHeight=Math.max(rowHeight,gh);
+   });
+   y+=rowHeight+25;maxY=Math.max(maxY,y);
+  }
+  return {pos:outP,heads:outG,height:Math.max(300,maxY+10),groupW};
+ }
+ const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+ function freeBoard(){const board=$('hrOcBoard'),groups=[...board?.querySelectorAll('.hr-oc-group')||[]];if(!board||!groups.length)return;
+  const baseline=computeDefaults(groups),canvas=document.createElement('div');canvas.className='hr-oc-r8-free-canvas';canvas.id='hrOcR8Canvas';
+  const viewport=document.createElement('div');viewport.className='hr-oc-r8-free-viewport';viewport.append(canvas);
+  const groupW=Math.max(160,baseline.groupW-3);
+  for(const group of groups){const task=str(group.querySelector('.hr-oc-group-title')?.textContent)||L.workOther;
+   const memberPoints=[...group.querySelectorAll('[data-oc-card]')].map(n=>pos[n.dataset.ocCard]).filter(Boolean);
+   const p=heads[task]||(memberPoints.length?{x:Math.max(0,Math.min(...memberPoints.map(x=>x.x))-8),y:Math.max(0,Math.min(...memberPoints.map(x=>x.y))-39)}:baseline.heads[task])||{x:0,y:0};const x=clamp(Math.round(Number(p.x)||0),0,CW-groupW),y=clamp(Math.round(Number(p.y)||0),0,17000);
+   const label=document.createElement('div');label.className='hr-oc-r8-free-group';label.dataset.ocGroup=task;label.dataset.ocMoveItem='group';label.style.width=groupW+'px';label.style.left=x+'px';label.style.top=y+'px';
+   label.innerHTML=`<button type="button" class="hr-oc-r8-move-handle" data-oc-handle="1" title="${L.drag}">${L.drag}</button><span>${esc(task)} (${group.querySelectorAll('[data-oc-card]').length}${L.gCount})</span>`;
+   canvas.append(label);heads[task]={x,y};
+   for(const card of [...group.querySelectorAll('[data-oc-card]')]){const no=card.dataset.ocCard,stored=pos[no]||baseline.pos[no]||{x:0,y:0};
+    const a=clamp(Math.round(Number(stored.x)||0),0,CW-CARD_W),b=clamp(Math.round(Number(stored.y)||0),0,17000);
+    card.dataset.ocMoveItem='person';card.style.left=a+'px';card.style.top=b+'px';canvas.append(card);pos[no]={x:a,y:b};
+   }
+  }
+  height=Math.ceil(Math.max(300,...Object.values(pos).map(p=>p.y+CARD_H+30),...Object.values(heads).map(p=>p.y+60)));
+  canvas.style.height=height+'px';board.querySelector('.hr-oc-trunk')?.remove();board.querySelector('.hr-oc-groups').replaceWith(viewport);
+ }
+ function decorate(){const panel=$('hrOcPage');if(!panel)return;
+  const selected=currentKey();if(selected!==key){key=selected;restore();}else if(!dirty&&JSON.stringify(savedLayout()??null)!==observedLayout){restore();}
+  injectControls();makeToolbar();if(mode==='free')freeBoard();status();
+ }
+ const priorRender=render,priorSetView=setView;
+ render=function(){const r=priorRender.apply(this,arguments);if(view===PAGE)decorate();return r;};
+ setView=function(next){if(view===PAGE&&next!==PAGE&&dirty&&!noChange())return; if(next!==PAGE){key='';dirty=false;}return priorSetView.apply(this,arguments);};
+ function showEditor(no){const e=employee(no),ed=$('hrOcR8Editor');if(!e||!ed)return;editing=no;const ov=override(no);
+  $('hrOcR8Who').textContent=[str(e.employee_no),str(e.name),L.help].join(' / ');
+  $('hrOcR8Task').value=str(window.__hrOrgChart?.getWork?.(e));$('hrOcR8Rank').value=str(ov?.rank||masterRank(e));$('hrOcR8Role').value=str(ov?.role||masterRole(e));$('hrOcR8Note').value=str(ov?.note||'');
+  ed.hidden=false;ed.scrollIntoView({behavior:'smooth',block:'nearest'});$('hrOcR8Task').focus();
+ }
+ function hideEditor(){editing='';const ed=$('hrOcR8Editor');if(ed)ed.hidden=true;}
+ function storePositions(){db.settings??={};db.settings.orgChartLayoutsV1??={};db.settings.orgChartLayoutsV1[key]={v:1,mode:'free',positions:copy(pos),groups:copy(heads),height:Math.ceil(height)};observedLayout=JSON.stringify(db.settings.orgChartLayoutsV1[key]);dirty=false;}
+ function saveLayout(){if(mode!=='free')return;if(!dirty)return window.alert(L.empty);if(!ready())return window.alert(L.requireCloud);if(!layoutFresh())return window.alert('\ub2e4\ub978 \uc0ac\uc6a9\uc790\uac00 \ubc30\uce58\ub97c \uba3c\uc800 \uc218\uc815\ud588\uc2b5\ub2c8\ub2e4. \uc0c8\ub85c\uace0\uce68 \ud6c4 \ub2e4\uc2dc \ud655\uc778\ud574 \uc8fc\uc138\uc694.');storePositions();commit('org chart manual position update',key);window.alert(L.layoutDone);}
+ function resetLayout(){if(!ready())return window.alert(L.requireCloud);if(!window.confirm(L.autoConfirm))return;if(!layoutFresh())return window.alert(L.requireCloud);
+  db.settings??={};db.settings.orgChartLayoutsV1??={};delete db.settings.orgChartLayoutsV1[key];
+  mode='auto';pos={};heads={};height=300;dirty=false;observedLayout='null';commit('org chart auto layout restore',key);window.alert(L.autoDone);
+ }
+ function saveCard(){const e=employee(editing);if(!e)return window.alert(L.invalid);if(!ready())return window.alert(L.requireCloud);
+  const task=str($('hrOcR8Task').value),rank=str($('hrOcR8Rank').value)||masterRank(e),role=str($('hrOcR8Role').value)||masterRole(e),note=str($('hrOcR8Note').value);
+  if(task.length>80||rank.length>45||role.length>45||note.length>120)return window.alert(L.invalid);
+  const oldTask=str(window.__hrOrgChart?.getWork?.(e)),old=override(editing),oldRank=str(old?.rank||masterRank(e)),oldRole=str(old?.role||masterRole(e)),oldNote=str(old?.note||'');
+  const changed=task!==oldTask||rank!==oldRank||role!==oldRole||note!==oldNote;
+  if(!changed&&!dirty)return window.alert(L.empty);if(dirty&&mode==='free'&&!layoutFresh())return window.alert(L.requireCloud);
+  db.settings??={};if(changed){
+   db.settings.orgChartTaskAssignmentsV1??={};if(task)db.settings.orgChartTaskAssignmentsV1[editing]={unitKey:key,task};else delete db.settings.orgChartTaskAssignmentsV1[editing];
+   db.settings.orgChartDisplayOverridesV1??={};if(rank!==masterRank(e)||role!==masterRole(e)||note){db.settings.orgChartDisplayOverridesV1[editing]={unitKey:key,rank:rank===masterRank(e)?'':rank,role:role===masterRole(e)?'':role,note};}
+   else delete db.settings.orgChartDisplayOverridesV1[editing];
+  }
+  if(dirty&&mode==='free')storePositions();hideEditor();commit('org chart display labels update',editing);window.alert(L.saveDone);
+ }
+ const markDirty=()=>{dirty=true;status();};
+ function updateNode(el,x,y){el.style.left=x+'px';el.style.top=y+'px';
+  const canvas=$('hrOcR8Canvas');if(canvas){height=Math.max(height,y+(el.dataset.ocMoveItem==='person'?CARD_H+25:55));canvas.style.height=Math.ceil(height)+'px';}
+ }
+ function startDrag(event){if(view!==PAGE||mode!=='free'||event.button!==0)return;
+  const handle=event.target.closest('.hr-oc-r8-move-handle');if(!handle||!$('hrOcR8Canvas')?.contains(handle))return;
+  const el=handle.closest('[data-oc-move-item]');if(!el)return;
+  const x=parseInt(el.style.left,10)||0,y=parseInt(el.style.top,10)||0;
+  dragging={handle,el,pid:event.pointerId,x,y,sx:event.clientX,sy:event.clientY,moved:false};
+  try{handle.setPointerCapture(event.pointerId);}catch(_e){}
+  el.classList.add('hr-oc-r8-dragging');event.preventDefault();
+ }
+ function moveDrag(event){const d=dragging;if(!d||event.pointerId!==d.pid)return;
+  const dx=event.clientX-d.sx,dy=event.clientY-d.sy;if(Math.abs(dx)+Math.abs(dy)>2)d.moved=true;
+  const maxX=CW-(d.el.dataset.ocMoveItem==='person'?CARD_W:(parseInt(d.el.style.width,10)||225));
+  const x=clamp(Math.round(d.x+dx),0,maxX),y=clamp(Math.round(d.y+dy),0,17000);updateNode(d.el,x,y);event.preventDefault();
+ }
+ function endDrag(event){const d=dragging;if(!d||event.pointerId!==d.pid)return;dragging=null;
+  try{d.handle.releasePointerCapture(d.pid);}catch(_e){}
+  d.el.classList.remove('hr-oc-r8-dragging');if(!d.moved)return;
+  const p={x:parseInt(d.el.style.left,10)||0,y:parseInt(d.el.style.top,10)||0};
+  if(d.el.dataset.ocMoveItem==='person')pos[str(d.el.dataset.ocCard)]=p;else heads[str(d.el.dataset.ocGroup)]=p;
+  markDirty();
+ }
+ document.addEventListener('pointerdown',startDrag,true);document.addEventListener('pointermove',moveDrag,true);document.addEventListener('pointerup',endDrag,true);document.addEventListener('pointercancel',endDrag,true);
+ document.addEventListener('keydown',event=>{if(view!==PAGE||mode!=='free'||!event.target.matches('.hr-oc-r8-free-canvas .hr-oc-r8-move-handle'))return;
+  const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];if(!delta)return;
+  const el=event.target.closest('[data-oc-move-item]');if(!el)return;event.preventDefault();
+  const step=event.shiftKey?1:10,x=clamp((parseInt(el.style.left,10)||0)+delta[0]*step,0,CW-(el.dataset.ocMoveItem==='person'?CARD_W:(parseInt(el.style.width,10)||225))),y=clamp((parseInt(el.style.top,10)||0)+delta[1]*step,0,17000);
+  updateNode(el,x,y);const p={x,y};if(el.dataset.ocMoveItem==='person')pos[str(el.dataset.ocCard)]=p;else heads[str(el.dataset.ocGroup)]=p;markDirty();
+ });
+ document.addEventListener('change',event=>{if(view!==PAGE||!dirty)return;if(!['hrOcCorp','hrOcHQ','hrOcDept'].includes(event.target.id))return;
+  if(noChange()){key='';dirty=false;return;}
+  const v=window.__hrOrgChart.getSelected();event.target.value=event.target.id==='hrOcCorp'?v.corporation:event.target.id==='hrOcHQ'?v.headquarters:v.department;
+  event.stopImmediatePropagation();event.preventDefault();
+ },true);
+ document.addEventListener('click',event=>{if(view!==PAGE)return;const e=event.target;
+  const edit=e.closest('[data-oc-edit]');if(edit){event.preventDefault();showEditor(edit.dataset.ocEdit);return;}
+  if(e.closest('#hrOcR8Close')||e.closest('#hrOcR8Cancel')){hideEditor();return;}
+  if(e.closest('#hrOcR8SaveEdit')){event.preventDefault();saveCard();return;}
+  if(e.closest('#hrOcR8Save')){event.preventDefault();saveLayout();return;}
+  if(e.closest('#hrOcR8Reset')){event.preventDefault();resetLayout();return;}
+  if(e.closest('#hrOcR8Mode')){event.preventDefault();if(mode==='free'){
+    if(!noChange())return;const saved=savedLayout();observedLayout=JSON.stringify(saved??null);pos=copy(saved?.positions);heads=copy(saved?.groups);height=Number.isFinite(saved?.height)?saved.height:300;dirty=false;mode='auto';render();
+   }else{mode='free';dirty=!savedLayout();render();}
+  }
+ });
+ window.__hrOrgChartR8={getState:()=>({key,mode,dirty,positions:copy(pos),groups:copy(heads),height}),showEditor,saveLayout,resetLayout};
 })();
 </script>
 
