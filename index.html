@@ -4624,6 +4624,7 @@ let trendRenderCache=null;
 function trendMonthlyRecords(y,m,corp=trendCorp,hq=trendHQ,dept=trendDept){
  if(trendRenderCache){const key=[corp,hq,dept].join('␟'),cached=trendRenderCache.get(key);if(cached)return {...cached[m-1]};}
 const month=`${y}-${String(m).padStart(2,'0')}`;const group=(db.employees||[]).filter(e=>trendMatches(e,corp,hq,dept));const hires=group.filter(e=>validDate(e.hire_date)&&e.hire_date.startsWith(month)).length;const exited=group.filter(e=>{let date=e.exit_date;if(!validDate(date)&&typeof exitDate==='function')date=exitDate(e);return validDate(date)&&date.startsWith(month)}).length;const snap=hrViewMonthSnapshot(y,m);const prevM=m===1?12:m-1,prevY=m===1?y-1:y;const prior=(db.snapshots||[]).find(s=>Number(s.year)===prevY&&Number(s.month)===prevM);const total=trendUnitTotal(snap,corp,hq,dept),previous=trendUnitTotal(prior,corp,hq,dept);const flow=window.__hrAggregateFlow?.(snap,corp,hq,dept),realHires=flow?flow.hires:hires,realExits=flow?flow.exits:exited;return {hires:realHires,exited:realExits,net:realHires-realExits,total,delta:total===null||previous===null?null:total-previous,captured:snap?.temporary?'당일 현재 (잠정)':snap?.captured||''};}
+window.__hrTrendReportMetrics=function(y,m){return trendMonthlyRecords(Number(y),Number(m),'','','');};
 function trendsView(){
  // One-pass aggregation across people, months and organizations; avoids repeated
  // roster scans for every group/month table row.
@@ -8138,6 +8139,136 @@ addButtons();
  };
  document.addEventListener('click',ev=>{if(ev.target.closest('#hrPmOpen')){ev.preventDefault();open();}});
  window.__hrPreviousMonthExitV1={clock,check,commitExit,inspect,open};
+})();
+</script>
+\n<style id="hrReportParityAuditStyle">
+.hr-parity-stat{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:12px 0 16px}
+.hr-parity-stat .card{margin:0}.hr-parity-stat .num{font-size:23px}
+.hr-parity-table td,.hr-parity-table th{white-space:nowrap}
+.hr-parity-table .hr-parity-pass{color:#087443;font-weight:700}
+.hr-parity-table .hr-parity-warn{color:#a54710;font-weight:700}
+.hr-parity-table .hr-parity-bad{color:#b42318;font-weight:700}
+.hr-parity-output{margin:10px 0;padding:14px;border:1px solid #c9d9ef;border-radius:9px;background:#f4f8ff;line-height:1.6}
+.hr-parity-report-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:10px 0}
+.hr-parity-report-values>div{border:1px solid #dce5ef;border-radius:8px;background:#fafcff;padding:12px;line-height:1.55}
+.hr-parity-report-values b{display:block;font-size:19px;margin-top:3px}
+@media(max-width:950px){.hr-parity-stat,.hr-parity-report-values{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.hr-parity-stat,.hr-parity-report-values{grid-template-columns:1fr}}
+</style>
+<script id="hrReportParityAuditR6">
+/* R6 read-only monthly summary parity and the exact dashboard/trend/executive report
+   output comparison. No write or fetch; report render calls are only on user request. */
+(function(){
+ 'use strict';
+ const escapeText=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const int=v=>{if(v===null||v===undefined||v==='')return null;const n=Number(v);return Number.isSafeInteger(n)&&n>=0?n:null;};
+ const monthKey=(y,m)=>`${y}-${String(m).padStart(2,'0')}`;
+ const kst=()=>Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric'}).formatToParts(new Date()).filter(p=>p.type==='year'||p.type==='month').map(p=>[p.type,Number(p.value)]));
+ const get=(y,m)=>{const list=(db.snapshots||[]).filter(s=>Number(s.year)===y&&Number(s.month)===m);return {s:list[0]||null,count:list.length};};
+ const sums=s=>{
+  if(!s)return null;
+  let total=0;for(const v of Object.values(s.units||{})){const n=int(v);if(n===null)return null;total+=n;}
+  return total;
+ };
+ const flowFromUnits=s=>{
+  if(!s?.flow_units)return null;
+  let hires=0,exits=0;for(const f of Object.values(s.flow_units)){
+   const h=int(f?.hires),e=int(f?.exits);if(h===null||e===null)return null;hires+=h;exits+=e;
+  }return {hires,exits};
+ };
+ let pickedYear=2026,pickedMonth=11,lastResult=null;
+ function collect(y,m){
+  const {s,count}=get(y,m),key=monthKey(y,m);
+  if(!s)return {key,y,m,exists:false,reason:'월말 기록 없음'};
+  const now=kst(),current=y===now.year&&m===now.month;
+  const imported=s.source==='간편 월별인원 XLSX';
+  const saved=int(s.total),units=sums(s),confirmed=int(window.__hrConfirmed2026?.head?.(y,m));
+  const dashboardTotal=confirmed??saved;
+  // trendsView uses trendUnitTotal(snap) which sums the same snapshot.units object.
+  const trendReported=window.__hrTrendReportMetrics?.(y,m)||null;
+  const trendTotal=int(trendReported?.total);
+  // Executive R5 shows a total all-organization card for Excel-imported months.
+  const executiveTotal=imported?saved:null;
+  const importedFlow=flowFromUnits(s);
+  const trendsFlow=trendReported&&int(trendReported.hires)!==null&&int(trendReported.exited)!==null?{hires:int(trendReported.hires),exits:int(trendReported.exited)}:null;
+  const reportFlow=window.__hrExecMonthFlow?.(y,m)||null;
+  const execFlow=reportFlow&&int(reportFlow.hires)!==null&&int(reportFlow.exits)!==null?{hires:int(reportFlow.hires),exits:int(reportFlow.exits)}:null;
+  const compareHeads=[saved,units,dashboardTotal,trendTotal,executiveTotal].filter(v=>v!==null);
+  const countMismatch=compareHeads.length>1&&new Set(compareHeads).size!==1;
+  const flowMismatch=Boolean(importedFlow&&trendsFlow&&(importedFlow.hires!==trendsFlow.hires||importedFlow.exits!==trendsFlow.exits)||importedFlow&&execFlow&&(importedFlow.hires!==execFlow.hires||importedFlow.exits!==execFlow.exits));
+  const prior=m===1?get(y-1,12):get(y,m-1),previous=prior.count===1?int(window.__hrConfirmed2026?.head?.(m===1?y-1:y,m===1?12:m-1)??prior.s?.total):null;
+  const h=int(trendsFlow?.hires),e=int(trendsFlow?.exits);
+  const arithmetic=previous!==null&&h!==null&&e!==null&&saved!==null?saved-(previous+h-e):null;
+  const historicRoster=Array.isArray(s.employee_details)?s.employee_details.length:null;
+  const status=count!==1?'중복 기록':current?'현재월 별도 확인':countMismatch||flowMismatch?'화면 집계 불일치':arithmetic!==null&&arithmetic!==0?'증감 확인 필요':'화면 집계 일치';
+  return {key,y,m,exists:true,s,count,imported,current,saved,units,confirmed,dashboardTotal,trendTotal,executiveTotal,importedFlow,trendsFlow,execFlow,previous,arithmetic,historicRoster,status,countMismatch,flowMismatch};
+ }
+ function monthlyRows(y){return Array.from({length:12},(_,i)=>collect(y,i+1));}
+ function cardValue(html,labels){
+  if(typeof html!=='string')return null;
+  const root=document.createElement('div');root.innerHTML=html;
+  for(const card of root.querySelectorAll('.card')){
+   const label=(card.querySelector('.label')?.textContent||'').trim().replace(/!+$/,'');
+   if(!labels.includes(label)&&!(labels.includes('선택월 말 운영 인원')&&/^\d{1,2}월 말 인원$/.test(label)))continue;
+   const value=card.querySelector('.num')?.textContent?.replace(/,/g,'').trim();
+   if(value!==undefined&&/^\d+$/.test(value))return Number(value);
+  }
+  return null;
+ }
+ function actualReports(y,m){
+  // Selected historical months only. Never call setView(), render(), save(), commit() or fetch().
+  const oldYear=planYear,oldMonth=planMonth;
+  try{
+   planYear=y;planMonth=m;
+   const dashMarkup=dashboard();
+   const d=cardValue(dashMarkup,['선택월 말 운영 인원','선택월 말 인원']);
+   const e=cardValue(executiveView(),['월말 인원']);
+   const t=window.__hrTrendReportMetrics?.(y,m);
+   const tr=int(t?.total);
+   const source=collect(y,m),valid=source.exists&&source.imported&&!source.current;
+   const dashFlow=window.__hrDashboardSelectedFlow?.()||null;
+   const execFlow=window.__hrExecMonthFlow?.(y,m)||null;
+   const flowVals=[dashFlow,{hires:t?.hires,exits:t?.exited},execFlow];
+   const flowMismatch=Boolean(valid&&source.importedFlow&&flowVals.some(f=>int(f?.hires)!==source.importedFlow.hires||int(f?.exits)!==source.importedFlow.exits));
+   const mismatch=Boolean(valid&&([d,tr,e].some(x=>x===null||x!==source.saved)||flowMismatch));
+   return {d,tr,e,flowVals,flowMismatch,valid,mismatch,source,error:null};
+  }catch(err){return {error:String(err?.message||err)};}
+  finally{planYear=oldYear;planMonth=oldMonth;}
+ }
+ const display=n=>n===null||n===undefined?'—':Number(n).toLocaleString('ko-KR');
+ const pill=v=>v==='화면 집계 일치'?'<span class="hr-parity-pass">일치</span>':v==='화면 집계 불일치'||v==='중복 기록'?`<span class="hr-parity-bad">${escapeText(v)}</span>`:`<span class="hr-parity-warn">${escapeText(v)}</span>`;
+ function panel(){
+  const rows=monthlyRows(pickedYear),eligible=rows.filter(x=>x.exists&&x.imported&&!x.current);
+  const passed=eligible.filter(x=>!x.countMismatch&&!x.flowMismatch).length;
+  const mismatch=eligible.filter(x=>x.countMismatch||x.flowMismatch).length;
+  const warnings=eligible.filter(x=>x.arithmetic!==null&&x.arithmetic!==0).length;
+  const chosen=rows.find(x=>x.m===pickedMonth);
+  const years=[...new Set([2026,kst().year,...(db.snapshots||[]).map(s=>Number(s.year))].filter(x=>Number.isInteger(x)&&x>=2000&&x<=2100))].sort((a,b)=>b-a);
+  return `<section class="panel" id="hrReportParityPanel" aria-label="월별 보고서 수치 일치 점검">
+   <div class="report-head"><div><h2>월별 집계 · 보고서 일치 점검</h2><p class="hint">대시보드, 인력 증감 분석, 경영진 보고서의 월말 인원·입퇴사 집계 경로를 비교합니다. <b>조회 전용</b>이며 공동 DB에 추가 요청하거나 자료를 저장하지 않습니다.</p></div></div>
+   <div class="hr-parity-stat">${[['엑셀 교체 월',eligible.length,'완료 월 기준'],['화면 집계 일치',passed,'월말·입퇴사 비교'],['보고서 수치 불일치',mismatch,'확정값과 조직별 합계'],['월별 증감 확인',warnings,'전월말 + 입사 − 퇴사']].map(([title,n,note])=>`<div class="card"><div class="label">${title}</div><div class="num">${n}</div><div class="note">${note}</div></div>`).join('')}</div>
+   <div class="toolbar"><label>점검 연도 <select id="hrParityYear">${years.map(v=>`<option value="${v}" ${v===pickedYear?'selected':''}>${v}년</option>`).join('')}</select></label><label>화면 비교 월 <select id="hrParityMonth">${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${i+1===pickedMonth?'selected':''}>${i+1}월</option>`).join('')}</select></label><button class="btn primary" id="hrParityVerify">선택월 실제 보고값 비교</button><button class="btn" id="hrParityRefresh">다시 점검</button></div>
+   <div class="tablewrap"><table class="hr-parity-table"><thead><tr><th>월</th><th>자료 구분</th><th class="right">월말 저장</th><th class="right">조직별 합계</th><th class="right">대시보드 기준</th><th class="right">증감 분석 기준</th><th class="right">경영진 보고 기준</th><th>판정</th><th class="right">월별 연결 차이</th></tr></thead><tbody>${rows.map(r=>!r.exists?`<tr><td>${r.m}월</td><td colspan="8" class="muted">월말 기록 없음 · 비교 제외</td></tr>`:`<tr><td>${r.m}월</td><td>${r.imported?'엑셀 집계':r.current?'현재월':'기존 기록'}</td><td class="right">${display(r.saved)}</td><td class="right">${display(r.units)}</td><td class="right">${display(r.dashboardTotal)}</td><td class="right">${display(r.trendTotal)}</td><td class="right">${display(r.executiveTotal)}</td><td>${r.imported?pill(r.status):'참고'}</td><td class="right">${r.arithmetic===null?'—':r.arithmetic>0?'+'+r.arithmetic:r.arithmetic}</td></tr>`).join('')}</tbody></table></div>
+   <div id="hrParityResult">${lastResult||'<p class="hint">[선택월 실제 보고값 비교]를 누르면 대시보드·경영진 보고서의 카드 출력값과 인력 증감 분석 계산값을 직접 대조합니다. 현재월 및 기존 방식의 보고서는 집계 범위가 다를 수 있어 별도 표시합니다.</p>'}</div>
+   ${chosen?.historicRoster!==null&&chosen?.historicRoster!==undefined&&chosen?.imported?`<p class="hint">${pickedYear}년 ${pickedMonth}월 과거 직원별 저장 명부 ${chosen.historicRoster}건은 이번 엑셀 집계 덮어쓰기에서 보존되었습니다. 새 월말 집계와 다르더라도 자동 수정하지 않습니다.</p>`:''}
+   <p class="hint"><b>점검 해석:</b> 화면 집계 일치와 월별 증감 연결 일치는 별개입니다. 조직 이동·이전 기준 변경 등으로 전월말 + 입사 − 퇴사 계산에 차이가 남을 수 있습니다. 상세 직원 명부는 엑셀 집계만으로 재작성되지 않습니다. 현재월은 확정 전 자료이므로 완료 월과 구분해 확인하세요.</p>
+  </section>`;
+ }
+ function refresh(){const root=document.getElementById('hrReportParityPanel');if(root)root.outerHTML=panel();}
+ const beforeRender=render;
+ render=function(){const r=beforeRender.apply(this,arguments);if(view==='quality'){const root=document.getElementById('content');if(root&&!root.querySelector('#hrReportParityPanel'))root.insertAdjacentHTML('afterbegin',panel());}return r;};
+ document.addEventListener('change',ev=>{if(ev.target.id==='hrParityYear'){pickedYear=Number(ev.target.value);lastResult=null;refresh();}if(ev.target.id==='hrParityMonth'){pickedMonth=Number(ev.target.value);lastResult=null;refresh();}});
+ document.addEventListener('click',ev=>{
+  if(ev.target.closest('#hrParityRefresh')){lastResult=null;refresh();return;}
+  if(!ev.target.closest('#hrParityVerify'))return;
+  const r=actualReports(pickedYear,pickedMonth),source=r.source;
+  if(r.error)lastResult=`<div class="hr-parity-output" style="color:#a02323">보고서 비교 중 오류: ${escapeText(r.error)}. 기존 자료는 변경하지 않았습니다.</div>`;
+  else {
+   const verdict=!r.valid?'보고서별 집계 범위가 달라 단순 동등 비교 불가':r.mismatch?'실제 출력값 불일치 확인':'실제 출력값 일치';
+   lastResult=`<div class="hr-parity-output"><b>${pickedYear}년 ${pickedMonth}월 · ${verdict}</b><div class="hr-parity-report-values">${[['대시보드 카드',r.d],['인력 증감 분석 값',r.tr],['경영진 보고 카드',r.e]].map(([label,val])=>`<div>${label}<b>${display(val)}${val===null?'':'명'}</b></div>`).join('')}</div>${r.valid?`<p class="hint">입사 실적 (대시보드 / 증감 분석 / 경영진 보고): ${r.flowVals.map(f=>display(int(f?.hires))).join(' / ')}명 · 퇴사 실적: ${r.flowVals.map(f=>display(int(f?.exits))).join(' / ')}명</p>`:''}<p class="hint">월별 저장값: ${display(source?.saved)}명 · 조직별 저장 합계: ${display(source?.units)}명. 보고서 숫자 비교는 지정한 달에만 수행하며 서버에 접근하지 않습니다.</p></div>`;
+  }refresh();
+ });
+ window.__hrReportParityAuditR6={collect,monthlyRows,actualReports,refresh};
 })();
 </script>
 </body></html>
