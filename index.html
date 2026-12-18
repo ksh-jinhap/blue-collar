@@ -8676,4 +8676,83 @@ addButtons();
  window.__hrReportParityAuditR6={collect,monthlyRows,actualReports,refresh};
 })();
 </script>
+<style id="hrOrgChartR9Style">
+/* R9: stable portrait proportions for small and large departments. */
+.hr-oc-members{grid-template-columns:repeat(auto-fit,minmax(124px,156px))!important;justify-content:center!important;justify-items:stretch;align-items:start}
+.hr-oc-person{width:100%;max-width:156px;justify-self:center;box-sizing:border-box}
+.hr-oc-photo{width:calc(100% - 14px);height:132px;max-width:138px;margin:0 auto 8px;background:#f0f4f8}
+.hr-oc-photo img{display:block;width:100%;height:100%;object-fit:contain!important;object-position:center center!important}
+.hr-oc-trunk,.hr-oc-groups::before,.hr-oc-group::before{display:none!important;content:none!important;border:0!important}
+.hr-oc-groups{padding-top:4px!important}
+.hr-oc-group{padding:11px 10px 12px}
+.hr-oc-r9-header-button{white-space:normal}
+.hr-oc-r9-header-edit{background:#fbfdff;border:1px solid #c7d8e9;border-radius:9px;padding:15px;margin:0 0 15px}
+.hr-oc-r9-header-edit[hidden]{display:none!important}
+.hr-oc-r9-header-edit h3{font-size:14px;color:#25436d;margin:0 0 5px}
+.hr-oc-r9-header-edit p{color:#64748b;font-size:12px;margin:0 0 12px}
+.hr-oc-r9-fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.hr-oc-r9-fields label{display:flex;flex-direction:column;gap:5px;color:#3d506c;font-size:12px;font-weight:700}
+.hr-oc-r9-fields input{width:100%;min-width:0;font-size:13px;box-sizing:border-box}
+.hr-oc-r9-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+@media(max-width:800px){.hr-oc-r9-fields{grid-template-columns:1fr}.hr-oc-members{grid-template-columns:repeat(auto-fit,minmax(124px,156px))!important}}
+/* The editing surface is never part of the paper chart. */
+@media print{
+ body.hr-oc-printing .hr-oc-trunk,
+ body.hr-oc-printing .hr-oc-groups::before,
+ body.hr-oc-printing .hr-oc-group::before{display:none!important;content:none!important;border:0!important}
+ body.hr-oc-printing .hr-oc-groups{padding-top:4px!important}
+ body.hr-oc-printing .hr-oc-members{grid-template-columns:repeat(auto-fit,minmax(116px,134px))!important;justify-content:center!important;gap:7px!important}
+ body.hr-oc-printing .hr-oc-person{max-width:134px!important}
+ body.hr-oc-printing .hr-oc-photo{height:116px!important;max-width:120px!important}
+ body.hr-oc-printing .hr-oc-photo img{object-fit:contain!important;object-position:center center!important}
+ body.hr-oc-printing .hr-oc-r9-header-edit,body.hr-oc-printing .hr-oc-r9-header-button{display:none!important}
+}
+</style>
+<script id="hrOrgChartR9Script">
+/* R9: editable chart-only heading. Personnel records and month-end snapshots untouched. */
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart';
+ const $=id=>document.getElementById(id),str=v=>String(v??'').trim();
+ const key=()=>{const v=window.__hrOrgChart?.getSelected?.()||{};return [str(v.corporation),str(v.headquarters),str(v.department)].join('\u241f');};
+ const selected=()=>window.__hrOrgChart?.getSelected?.()||{};
+ const ready=()=>Boolean(window.__hrCloudConnected?.()&&(!window.__hrMonthCloud?.ready||window.__hrMonthCloud.ready()));
+ const store=()=>db.settings?.orgChartHeadersV1;
+ const current=()=>{const d=store();const v=d&&typeof d==='object'&&!Array.isArray(d)?d[key()]:null;return v&&typeof v==='object'&&!Array.isArray(v)?v:null;};
+ const defaults=()=>{const v=selected();const now=new Date();const seoul=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);return {company:str(v.corporation),department:str(v.department),date:seoul};};
+ const effective=()=>{const v=defaults(),saved=current();return {company:str(saved?.company)||v.company,department:str(saved?.department)||v.department,date:str(saved?.date)||v.date};};
+ const fmtDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v.replace(/-/g,'. ')+'.':v;
+ let editing=false,observed='null',draftKey='';
+ const copy=x=>JSON.parse(JSON.stringify(x));
+ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function decorate(){if(view!==PAGE)return;const board=$('hrOcBoard');if(!board)return;
+  const oldHeading=$('hrOcR9HeaderEdit');if(oldHeading)oldHeading.remove();
+  const meta=effective(),title=board.querySelector('.hr-oc-board-title'),description=board.querySelector('.hr-oc-board-meta');
+  if(title)title.textContent=meta.department;
+  if(description){const v=selected(),count=board.querySelectorAll('[data-oc-card]').length;description.textContent=`${meta.company} · ${str(v.headquarters)} · ${count}명 · ${fmtDate(meta.date)}`;}
+  const toolbar=board.ownerDocument.querySelector('#hrOcPage .hr-oc-r8-toolbar');if(!toolbar)return;
+  const existing=$('hrOcR9Heading');if(existing)existing.remove();
+  const b=document.createElement('button');b.type='button';b.id='hrOcR9Heading';b.className='btn hr-oc-r9-header-button';b.textContent='회사명 · 부서명 · 기준일 수정';
+  toolbar.insertBefore(b,toolbar.querySelector('#hrOcR8Status'));
+  const edit=document.createElement('section');edit.className='hr-oc-r9-header-edit';edit.id='hrOcR9HeaderEdit';edit.hidden=!editing;
+  edit.innerHTML=`<h3>조직도 제목 및 기준일 수정</h3><p>조직도에 표시되는 정보만 수정합니다. 실제 회사·부서 인사정보는 변경하지 않습니다.</p><div class="hr-oc-r9-fields"><label>회사명<input id="hrOcR9Company" maxlength="70" placeholder="예: 회사명"></label><label>조직도 부서명<input id="hrOcR9Dept" maxlength="70" placeholder="예: 부서명"></label><label>작성 기준일<input type="date" id="hrOcR9Date" min="2000-01-01" max="2100-12-31"></label></div><div class="hr-oc-r9-actions"><button type="button" class="btn primary" id="hrOcR9Save">조직도 제목 저장</button><button type="button" class="btn" id="hrOcR9Cancel">취소</button></div>`;
+  toolbar.after(edit);
+  if(editing){const d=effective();$('hrOcR9Company').value=d.company;$('hrOcR9Dept').value=d.department;$('hrOcR9Date').value=d.date;}
+ }
+ const origRender=render;
+ render=function(){const result=origRender.apply(this,arguments);if(view===PAGE){if(draftKey!==key()){editing=false;draftKey=key();}decorate();}return result;};
+ function show(){editing=true;draftKey=key();observed=JSON.stringify(current()??null);decorate();$('hrOcR9Company')?.focus();}
+ function close(){editing=false;const ed=$('hrOcR9HeaderEdit');if(ed)ed.hidden=true;}
+ function validDate(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const y=+s.slice(0,4),m=+s.slice(5,7),d=+s.slice(8,10),x=new Date(Date.UTC(y,m-1,d));return y>=2000&&y<=2100&&x.getUTCFullYear()===y&&x.getUTCMonth()===m-1&&x.getUTCDate()===d;}
+ function save(){if(view!==PAGE||!editing)return;if(!ready())return alert('공동 DB 저장 완료 후 다시 시도해 주세요.');if(JSON.stringify(current()??null)!==observed)return alert('다른 사용자가 먼저 수정했습니다. 화면을 새로고침하여 확인해 주세요.');
+  const company=str($('hrOcR9Company')?.value),department=str($('hrOcR9Dept')?.value),date=str($('hrOcR9Date')?.value);
+  if(!company||!department||company.length>70||department.length>70||!validDate(date))return alert('회사명, 부서명, 기준일을 올바르게 입력해 주세요.');
+  const next={company,department,date},prior=effective();if(JSON.stringify(next)===JSON.stringify(prior)){close();return alert('변경된 내용이 없습니다.');}
+  db.settings??={};db.settings.orgChartHeadersV1??={};const d=defaults();if(JSON.stringify(next)===JSON.stringify(d))delete db.settings.orgChartHeadersV1[key()];else db.settings.orgChartHeadersV1[key()]=next;
+  close();commit('조직도 회사명·부서명·기준일 변경',key());alert('조직도 제목 정보를 저장 요청했습니다. 공동 DB 저장 완료를 확인해 주세요.');
+ }
+ document.addEventListener('click',event=>{if(view!==PAGE)return;const el=event.target;if(el.closest('#hrOcR9Heading')){event.preventDefault();show();}else if(el.closest('#hrOcR9Cancel')){event.preventDefault();close();}else if(el.closest('#hrOcR9Save')){event.preventDefault();save();}});
+ window.__hrOrgChartR9={current:effective,refresh:decorate};
+})();
+</script>
 </body></html>
