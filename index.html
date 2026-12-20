@@ -8934,4 +8934,237 @@ addButtons();
  window.__hrOrgChartR10={chart,preparePrint,organize,getHierarchy:current,rankScore,getPrintMetrics:()=>window.__hrOcPrintMetrics};
 })();
 </script>
+<style id="hrOrgChartR11Style">
+/* R11: recursive department > plant > team > work hierarchy. Existing employee data untouched. */
+#hrOcR11Manager{margin:12px 0 18px}
+#hrOcR11Manager .hr-oc-r11-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+#hrOcR11Manager .hr-oc-r11-list{max-height:370px;overflow:auto;border:1px solid #d6e2ef;border-radius:8px;background:#fff}
+#hrOcR11Manager .hr-oc-r11-node-row{display:grid;grid-template-columns:minmax(155px,1.4fr) minmax(155px,1fr) minmax(170px,1.2fr) auto;gap:7px;align-items:center;padding:9px 12px;border-bottom:1px solid #e5edf5}
+#hrOcR11Manager .hr-oc-r11-node-row:last-child{border-bottom:0}
+#hrOcR11Manager .hr-oc-r11-node-row>label{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:11px;font-weight:700;color:#54677f}
+#hrOcR11Manager .hr-oc-r11-node-row input,#hrOcR11Manager .hr-oc-r11-node-row select{width:100%;min-width:0;font-size:13px;padding:7px 8px}
+#hrOcR11Manager .hr-oc-r11-node-row .hr-oc-r11-row-buttons{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+#hrOcR11Manager .hr-oc-r11-node-row .hr-oc-r11-row-buttons .btn{font-size:11px;padding:6px 8px}
+#hrOcR11Manager .hr-oc-r11-level{display:inline-block;color:#46658a;margin-right:3px}
+#hrOcR11Manager .hr-oc-r11-employee-wrap{overflow:auto;max-height:300px;border:1px solid #d6e2ef;border-radius:8px}
+#hrOcR11Manager .hr-oc-r11-employee-wrap table{width:100%;font-size:12px}
+#hrOcR11Manager .hr-oc-r11-employee-wrap td,#hrOcR11Manager .hr-oc-r11-employee-wrap th{padding:8px 10px}
+#hrOcR11Manager .hr-oc-r11-employee-wrap select{min-width:190px;width:100%;font-size:12px}
+#hrOcR11Manager .hr-oc-r11-hint{font-size:12px;color:#58708f;line-height:1.55;margin:7px 0 10px}
+#hrOcBoard .hr-oc-r11-tree{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr));gap:14px;align-items:start}
+#hrOcBoard .hr-oc-r11-node{background:#fff;border:1px solid #cbdbed;border-radius:9px;margin:0;padding:10px;min-width:0;break-inside:avoid}
+#hrOcBoard .hr-oc-r11-node[data-depth="0"]{background:#f4f8ff;border-color:#b6c9e3}
+#hrOcBoard .hr-oc-r11-node[data-depth="1"]{background:#fafcff}
+#hrOcBoard .hr-oc-r11-title{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;padding:7px 9px;background:#e9f2fe;border-radius:6px;color:#183b64}
+#hrOcBoard .hr-oc-r11-title b{font-size:16px;overflow-wrap:anywhere}
+#hrOcBoard .hr-oc-r11-title span{font-size:12px;color:#56708f;white-space:nowrap}
+#hrOcBoard .hr-oc-r11-node[data-depth="1"]>.hr-oc-r11-title{background:#eef3fc}
+#hrOcBoard .hr-oc-r11-node[data-depth="2"]>.hr-oc-r11-title{background:#f1f5fa}
+#hrOcBoard .hr-oc-r11-children{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:10px;align-items:start;margin-top:10px}
+#hrOcBoard .hr-oc-r11-children>.hr-oc-r11-node{padding:8px}
+#hrOcBoard .hr-oc-r11-local{display:grid;gap:8px}
+#hrOcBoard .hr-oc-r11-local>.hr-oc-group{margin:0}
+#hrOcBoard .hr-oc-r11-local>.hr-oc-group>.hr-oc-group-title{font-size:13px!important}
+#hrOcBoard .hr-oc-r11-local .hr-oc-members{grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr))!important}
+#hrOcBoard .hr-oc-r11-placeholder{display:none}
+#hrOcBoard .hr-oc-r11-node:not([data-depth="0"]){margin:0}
+#hrOcBoard .hr-oc-r11-unassigned{margin:14px 0 0;border-color:#d6dce4;background:#fafbfc}
+#hrOcBoard .hr-oc-r11-unassigned>.hr-oc-r11-title{background:#edf0f4;color:#5a6471}
+#hrOcBoard .hr-oc-r11-free-hint{background:#edf4fc;color:#355576;border-radius:6px;padding:7px 9px;font-size:12px;margin:0 0 10px}
+.hr-oc-r11-print-node{margin-bottom:6px;break-inside:avoid}
+.hr-oc-r11-print-node>header{background:#e8f0fc;display:flex;align-items:center;justify-content:space-between;padding:4px 9px;font-size:14px;color:#23476d;font-weight:800;border-radius:4px}
+.hr-oc-r11-print-node[data-depth="1"]>header{background:#edf3fb}
+.hr-oc-r11-print-node[data-depth="2"]>header{background:#f3f6fa}
+.hr-oc-r11-print-node[data-depth="3"]>header{background:#f6f8fb}
+.hr-oc-r11-print-node>header small{font-size:11px;color:#62768e}
+.hr-oc-r11-print-members{display:grid;grid-template-columns:repeat(var(--oc-r10-print-cols,8),minmax(0,1fr));gap:5px;padding:5px 4px}
+.hr-oc-r11-print-members .hr-oc-r10-print-card{height:58px!important;min-height:58px!important;max-height:58px!important;padding:3px 4px}
+.hr-oc-r11-print-members .hr-oc-r10-print-card img,.hr-oc-r11-print-members .hr-oc-r10-print-card .no-photo{width:37px!important;height:50px!important;flex:0 0 37px!important}
+.hr-oc-r11-print-members .hr-oc-r10-print-card-info{font-size:10px!important;line-height:1.16!important}
+.hr-oc-r11-print-members .hr-oc-r10-print-card-info .first{font-size:10.5px!important}
+.hr-oc-r11-print-members .hr-oc-r10-print-card-info .first .no{display:inline;font-size:9px!important;font-weight:normal;margin-left:4px}
+.hr-oc-r11-print-members .hr-oc-r10-print-card-info .sub,.hr-oc-r11-print-members .hr-oc-r10-print-card-info .task{font-size:9.5px!important}
+.hr-oc-r11-print-prefix{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:750;color:#47688c;margin:4px 4px 1px}
+.hr-oc-r11-print-children-grid{display:grid;grid-template-columns:repeat(var(--r11-branches,1),minmax(0,1fr));gap:10px;align-items:start}
+.hr-oc-r11-print-children-grid>.hr-oc-r11-print-node{min-width:0}
+.hr-oc-r11-print-root{border:1px solid #c8d6e9;border-radius:6px;padding:6px;margin:0 0 9px}
+@media(max-width:850px){#hrOcR11Manager .hr-oc-r11-node-row{grid-template-columns:repeat(2,minmax(0,1fr))}#hrOcBoard .hr-oc-r11-tree,#hrOcBoard .hr-oc-r11-children{grid-template-columns:1fr}}
+@media print{body.hr-oc-printing #hrOcR11Manager{display:none!important}}
+</style>
+<script id="hrOrgChartR11Script">
+/* R11 nested hierarchy. Owns only db.settings.orgChartHierarchyV2; V1 remains readable and untouched. */
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart', SEP='\u241f', $=id=>document.getElementById(id);
+ const s=x=>String(x??'').trim(), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const selected=()=>window.__hrOrgChart?.getSelected?.()||{};
+ const key=()=>{const x=selected();return [s(x.corporation),s(x.headquarters),s(x.department)].join(SEP);};
+ const rows=()=>Array.isArray(db.employees)?db.employees.filter(e=>s(e.status)!=='퇴사'&&[s(e.corporation),s(e.headquarters),s(e.department)].join(SEP)===key()):[];
+ const clone=x=>JSON.parse(JSON.stringify(x));
+ const legacy=()=>db.settings?.orgChartHierarchyV1?.[key()]||null;
+ const stored=()=>db.settings?.orgChartHierarchyV2?.[key()]||null;
+ const observedValue=()=>JSON.stringify([stored(),legacy()]);
+ const ready=()=>Boolean(window.__hrCloudConnected?.()&&(!window.__hrMonthCloud?.ready||window.__hrMonthCloud.ready()));
+ const task=e=>s(window.__hrOrgChart?.getWork?.(e))||'업무 미지정';
+ const over=e=>{const v=db.settings?.orgChartDisplayOverridesV1?.[s(e.employee_no)];return v?.unitKey===key()?v:null;};
+ const rank=e=>s(over(e)?.rank)||s(e.grade)||'미지정';
+ const role=e=>s(over(e)?.role)||s(e.field_leader_role)||s(e.position)||'팀원';
+ const note=e=>s(over(e)?.note)||'미지정';
+ const rankScore=window.__hrOrgChartR10?.rankScore||(()=>0);
+ const leads=e=>/실장|팀장|본부장|공장장|총괄|파트장|라인장|조장|반장|그룹장|직장|관리자|책임자|리더/.test(role(e));
+ const sorter=(a,b)=>Number(leads(b))-Number(leads(a))||rankScore(rank(b))-rankScore(rank(a))||s(a.employee_no).localeCompare(s(b.employee_no),'ko',{numeric:true});
+ function fromLegacy(){const v=legacy();if(!v||!Array.isArray(v.parents)||!v.parents.length)return {v:2,nodes:[],assignments:{}};
+  const nodes=v.parents.filter(p=>s(p.id)&&s(p.name)).map(p=>({id:s(p.id),name:s(p.name).slice(0,70),parentId:'',leaderNo:''}));
+  const ids=new Set(nodes.map(n=>n.id)),assignments={};
+  for(const [no,a] of Object.entries(v.assignments||{}))if(ids.has(s(a?.parentId))){assignments[s(no)]=s(a.parentId);if(a.top){const n=nodes.find(x=>x.id===s(a.parentId));if(n&&!n.leaderNo)n.leaderNo=s(no);}}
+  return {v:2,nodes,assignments};
+ }
+ function normalized(data){const value=data&&typeof data==='object'?data:{},nodes=[],seen=new Set();
+  for(const raw of Array.isArray(value.nodes)?value.nodes:[]){if(nodes.length>=250)break;const id=s(raw?.id),name=s(raw?.name).slice(0,70);if(!id||!name||seen.has(id))continue;seen.add(id);nodes.push({id,name,parentId:s(raw?.parentId),leaderNo:s(raw?.leaderNo)});}
+  const byId=new Map(nodes.map(n=>[n.id,n]));
+  for(const n of nodes){if(n.parentId===n.id||!byId.has(n.parentId))n.parentId='';}
+  for(const n of nodes){const visited=new Set([n.id]);let p=n.parentId;while(p){if(visited.has(p)){n.parentId='';break;}visited.add(p);p=byId.get(p)?.parentId||'';}}
+  const assignments={};for(const [no,nodeId] of Object.entries(value.assignments||{})){if(byId.has(s(nodeId)))assignments[s(no)]=s(nodeId);}
+  return {v:2,nodes,assignments};
+ }
+ const current=()=>normalized(stored()||fromLegacy());
+ const byNo=()=>new Map(rows().map(e=>[s(e.employee_no),e]));
+ function pathFor(n,map){const a=[],seen=new Set();let x=n;while(x&&!seen.has(x.id)){a.unshift(x.name);seen.add(x.id);x=map.get(x.parentId);}return a.join(' / ');}
+ function treeData(staff){const c=current(),nodes=c.nodes,all=new Map(nodes.map(n=>[n.id,{...n,children:[],direct:[],leader:null,count:0}]));
+  const people=new Map(staff.map(e=>[s(e.employee_no),e])),leaders=new Map();
+  for(const n of nodes){const id=s(n.leaderNo);if(id&&people.has(id)&&!leaders.has(id))leaders.set(id,n.id);}
+  const extra=[];
+  for(const e of staff){const no=s(e.employee_no),targetId=leaders.get(no)||c.assignments[no],node=all.get(targetId);if(node){if(leaders.get(no)===node.id)node.leader=e;else node.direct.push(e);}else extra.push(e);}
+  for(const n of all.values())n.direct.sort(sorter);
+  const roots=[];for(const n of nodes){const x=all.get(n.id),parent=all.get(n.parentId);if(parent)parent.children.push(x);else roots.push(x);}
+  function count(n){n.count=n.direct.length+(n.leader?1:0);for(const ch of n.children)n.count+=count(ch);return n.count;}
+  roots.forEach(count);return {roots,extra:extra.sort(sorter),config:c};
+ }
+ const photo=e=>`<div class="hr-oc-photo" data-oc-photo="${esc(e.id)}"><span class="hr-oc-photo-status">사진 확인 중</span></div>`;
+ function card(e,isLeader=false){const no=s(e.employee_no);return `<article class="hr-oc-person ${isLeader||leads(e)?'leader':''}" data-oc-card="${esc(no)}"><div class="hr-oc-r10-card-main">${photo(e)}<div class="hr-oc-r10-card-text"><div class="hr-oc-r10-identity"><button type="button" class="hr-oc-person-name" data-oc-open-record="${esc(e.id)}" title="인사기록카드 열기">${esc(e.name||'미등록')}</button><span class="hr-oc-person-no">${esc(no)}</span></div><div class="hr-oc-r10-rankrole"><span class="hr-oc-person-rank">직급 ${esc(rank(e))}</span><span class="hr-oc-person-role">직책 ${esc(role(e))}</span></div><div class="hr-oc-person-task">업무구분: ${esc(task(e))}</div><div class="hr-oc-r8-note">담당 업무: ${esc(note(e))}</div></div></div></article>`;}
+ function makeGroup(nodeId,label,items,isLeader=false,force=false){if(!items.length&&!force)return '';
+  const code=`${nodeId}::${isLeader?'leader':'members'}`;return `<section class="hr-oc-group ${isLeader?'hr-oc-r10-top-line':''} ${items.length?'':'hr-oc-r11-placeholder'}" data-oc-parent-id="${esc(nodeId)}" data-oc-label="${esc(label)}" data-oc-group-key="${esc(code)}"><div class="hr-oc-group-title">${esc(label)}</div><div class="hr-oc-group-count">${items.length}명</div><div class="hr-oc-members">${items.map(e=>card(e,isLeader)).join('')}</div></section>`;
+ }
+ function renderNode(n,depth,map){const path=pathFor(n,map),header=`<div class="hr-oc-r11-title"><b>${esc(n.name)}</b><span>${n.count}명</span></div>`;
+  const lead=n.leader?makeGroup(n.id,path+' / 총괄·조장',[n.leader],true):'';
+  const mem=makeGroup(n.id,path+' / 담당자',n.direct,false,!n.leader);
+  const kids=n.children.length?`<div class="hr-oc-r11-children">${n.children.map(ch=>renderNode(ch,depth+1,map)).join('')}</div>`:'';
+  return `<section class="hr-oc-r11-node ${depth===0?'hr-oc-r10-parent':''}" data-depth="${depth}" data-oc-parent="${esc(n.id)}">${header}<div class="hr-oc-r11-local">${lead}${mem}</div>${kids}</section>`;
+ }
+ const r10Chart=window.__hrOrgChartR10.chart;
+ function chart(staff,unit){const data=treeData(staff);if(!data.config.nodes.length)return r10Chart(staff,unit);
+  const h=window.__hrOrgChartR9?.current?.()||{company:unit.corporation,department:unit.department,date:new Date().toISOString().slice(0,10)};
+  const date=s(h.date).replace(/-/g,'. ')+'.',map=new Map(data.config.nodes.map(n=>[n.id,n]));
+  const leftover=data.extra.length?`<section class="hr-oc-r11-node hr-oc-r10-parent hr-oc-r11-unassigned" data-depth="0"><div class="hr-oc-r11-title"><b>미배정 직원</b><span>${data.extra.length}명</span></div><div class="hr-oc-r11-local">${makeGroup('__unassigned','미배정 / 업무별 분류',data.extra)}</div></section>`:'';
+  return `<div class="hr-oc-board" id="hrOcBoard" aria-label="${esc(h.department)} 조직도"><div class="hr-oc-board-top"><div class="hr-oc-board-title">${esc(h.department)}</div><div class="hr-oc-board-meta">${esc(h.company)} · ${esc(unit.headquarters)} · ${staff.length}명 · ${esc(date)}</div></div><div class="hr-oc-r11-tree">${data.roots.map(n=>renderNode(n,0,map)).join('')}</div>${leftover}</div>`;
+ }
+ let draftKey='',draft=null,observed='',opened=false,hasEdited=false;
+ function restore(){draftKey=key();draft=current();observed=observedValue();hasEdited=false;}
+ function ordered(nodes){const children=new Map();for(const n of nodes){const id=s(n.parentId);if(!children.has(id))children.set(id,[]);children.get(id).push(n);}const out=[],seen=new Set();function visit(n){if(seen.has(n.id))return;seen.add(n.id);out.push(n);for(const ch of children.get(n.id)||[])visit(ch);}for(const n of children.get('')||[])visit(n);for(const n of nodes)visit(n);return out;}
+ function paths(nodes){const map=new Map(nodes.map(n=>[n.id,n]));return ordered(nodes).map(n=>({id:n.id,label:pathFor(n,map)}));}
+ function childIds(id,nodes){const visited=new Set([id]),queue=[id];for(let i=0;i<queue.length;i++)for(const n of nodes)if(n.parentId===queue[i]&&!visited.has(n.id)){visited.add(n.id);queue.push(n.id);}return visited;}
+ function parentOptions(n){const bad=childIds(n.id,draft.nodes);return [['','(최상위)'],...paths(draft.nodes).filter(x=>!bad.has(x.id)).map(x=>[x.id,x.label])];}
+ function staffOptions(chosen,allowEmpty=true){const opts=allowEmpty?`<option value="">(담당자 없음)</option>`:'';
+  return opts+rows().sort(sorter).map(e=>`<option value="${esc(e.employee_no)}" ${s(e.employee_no)===s(chosen)?'selected':''}>${esc(e.name)} (${esc(e.employee_no)})</option>`).join('');}
+ function manageHtml(){if(!draft)return '';
+  const people=rows().sort(sorter),pathsList=paths(draft.nodes),pathMap=new Map(pathsList.map(x=>[x.id,x.label]));
+  const nodeOptions=[['','미배정'],...pathsList.map(x=>[x.id,x.label])];
+  return `<p class="hr-oc-r11-hint">공장 → A/B조 → MEB·기타 BOLT처럼 <b>상위와 하위 조직라인을 원하는 만큼</b> 만들 수 있습니다. 각 단계마다 총괄·조장을 지정한 뒤 직원의 소속 라인을 선택하세요. 같은 명칭(MEB 등)도 다른 조 아래에 각각 추가할 수 있습니다.</p>
+  <div class="hr-oc-r11-actions"><button type="button" class="btn" id="hrOcR11AddRoot">+ 최상위 라인 추가</button><span class="hint">하위 라인은 해당 행의 [+ 하위] 버튼으로 추가합니다.</span></div>
+  <div class="hr-oc-r11-list" id="hrOcR11Nodes">${draft.nodes.length?ordered(draft.nodes).map(n=>{const level=pathMap.get(n.id)?.split(' / ').length-1||0;return `<div class="hr-oc-r11-node-row" data-r11-node="${esc(n.id)}"><label><span><span class="hr-oc-r11-level">${'↳ '.repeat(Math.min(level,6))}</span>조직라인 이름</span><input maxlength="70" data-r11-name="${esc(n.id)}" value="${esc(n.name)}" placeholder="예: 1공장 / A조 / MEB"></label><label>상위 라인<select data-r11-parent="${esc(n.id)}">${parentOptions(n).map(([id,label])=>`<option value="${esc(id)}" ${id===n.parentId?'selected':''}>${esc(label)}</option>`).join('')}</select></label><label>총괄·조장 (사번 자동 연결)<select data-r11-leader="${esc(n.id)}">${staffOptions(n.leaderNo)}</select></label><div class="hr-oc-r11-row-buttons"><button type="button" class="btn tiny" data-r11-child="${esc(n.id)}">+ 하위</button><button type="button" class="btn tiny" data-r11-up="${esc(n.id)}" title="앞으로 이동">↑</button><button type="button" class="btn tiny" data-r11-down="${esc(n.id)}" title="뒤로 이동">↓</button><button type="button" class="btn tiny danger" data-r11-delete="${esc(n.id)}">삭제</button></div></div>`;}).join(''):'<div class="hint" style="padding:15px">아직 등록된 조직라인이 없습니다. [최상위 라인 추가]로 시작하세요.</div>'}</div>
+  <p class="hr-oc-r11-hint">직원 배정 — 총괄·조장으로 선택된 직원은 해당 라인에 자동 배치되며, 중복으로 표시하지 않습니다. 나머지 직원은 원하는 말단 라인까지 지정할 수 있습니다.</p>
+  <div class="hr-oc-r11-employee-wrap"><table><thead><tr><th>이름 / 사번</th><th>직급·직책</th><th>소속 조직라인</th></tr></thead><tbody>${people.map(e=>{const no=s(e.employee_no),assigned=draft.assignments[no]||'';return `<tr><td>${esc(e.name)} / ${esc(no)}</td><td>${esc(rank(e))} · ${esc(role(e))}</td><td><select data-r11-employee="${esc(no)}">${nodeOptions.map(([id,label])=>`<option value="${esc(id)}" ${id===assigned?'selected':''}>${esc(label)}</option>`).join('')}</select></td></tr>`;}).join('')}</tbody></table></div>
+  <div class="hr-oc-r11-actions"><button type="button" class="btn primary" id="hrOcR11Save">다단계 조직라인 저장</button><span class="hint">조직도 설정만 저장하며 직원의 원래 인사정보는 변경하지 않습니다.</span></div>`;
+ }
+ function collect(){if(!draft)return;for(const el of $('hrOcR11Nodes')?.querySelectorAll('[data-r11-name]')||[]){const n=draft.nodes.find(x=>x.id===el.dataset.r11Name);if(n)n.name=s(el.value).slice(0,70);}
+  for(const el of $('hrOcR11Nodes')?.querySelectorAll('[data-r11-parent]')||[]){const n=draft.nodes.find(x=>x.id===el.dataset.r11Parent);if(n)n.parentId=s(el.value);}
+  for(const el of $('hrOcR11Nodes')?.querySelectorAll('[data-r11-leader]')||[]){const n=draft.nodes.find(x=>x.id===el.dataset.r11Leader);if(n)n.leaderNo=s(el.value);}
+  for(const el of $('hrOcR11Manager')?.querySelectorAll('[data-r11-employee]')||[]){const no=s(el.dataset.r11Employee);if(s(el.value))draft.assignments[no]=s(el.value);else delete draft.assignments[no];}
+ }
+ function updateManager(){const body=$('hrOcR11ManagerBody');if(body)body.innerHTML=manageHtml();}
+ function injectManager(){if(view!==PAGE||!$('hrOcBoard'))return;
+  $('hrOcR10Manager')?.remove();if(draftKey!==key()||!draft)restore();else if(!hasEdited&&observed!==observedValue())restore();
+  $('hrOcR11Manager')?.remove();const details=document.createElement('details');details.id='hrOcR11Manager';details.className='hr-oc-r10-manager';details.open=opened;
+  details.innerHTML=`<summary>다단계 조직라인 편집 — 공장 → 조 → 업무 (추가·수정·삭제)</summary><div id="hrOcR11ManagerBody">${manageHtml()}</div>`;
+  $('hrOcBoard').before(details);details.addEventListener('toggle',()=>{opened=details.open;});
+ }
+ function makeNode(parentId=''){collect();if(!draft)return;if(draft.nodes.length>=250)return alert('조직라인은 부서별 최대 250개까지 만들 수 있습니다.');
+  const id='oc11_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9);
+  draft.nodes.push({id,name:parentId?'새 하위 라인':'새 공장·최상위 라인',parentId,leaderNo:''});hasEdited=true;updateManager();$('hrOcR11Manager').open=true;
+ }
+ function deleteNode(id){collect();if(!draft)return;const n=draft.nodes.find(x=>x.id===id);if(!n)return;
+  const children=draft.nodes.filter(x=>x.parentId===id),people=Object.values(draft.assignments).filter(x=>x===id).length;
+  if(!confirm(`'${n.name}' 라인을 삭제할까요?\n직접 배정된 직원 ${people}명은 미배정으로, 직속 하위 라인 ${children.length}개는 한 단계 위로 이동합니다.`))return;
+  for(const child of children)child.parentId=n.parentId;
+  for(const [no,k] of Object.entries(draft.assignments))if(k===id)delete draft.assignments[no];
+  draft.nodes=draft.nodes.filter(x=>x.id!==id);hasEdited=true;updateManager();
+ }
+ function moveNode(id,dir){collect();const nodes=draft.nodes,i=nodes.findIndex(n=>n.id===id);if(i<0)return;const parent=nodes[i].parentId;const indices=nodes.map((n,j)=>n.parentId===parent?j:null).filter(x=>x!==null);
+  const idx=indices.indexOf(i),other=indices[idx+dir];if(other===undefined)return;[nodes[i],nodes[other]]=[nodes[other],nodes[i]];hasEdited=true;updateManager();
+ }
+ function validate(){const names=new Set(),map=new Map(draft.nodes.map(n=>[n.id,n])),leaderUsed=new Set();const available=byNo();
+  for(const n of draft.nodes){if(!n.name||n.name.length>70)return '조직라인 명칭을 입력해 주세요.';if(n.parentId&&!map.has(n.parentId))return '존재하지 않는 상위 라인이 있습니다.';
+   const sibling=n.parentId+'\u241f'+n.name;if(names.has(sibling))return `같은 상위 라인 아래에 '${n.name}' 명칭이 중복됐습니다.`;names.add(sibling);
+   const visited=new Set([n.id]);let p=n.parentId;while(p){if(visited.has(p))return '상위 라인이 순환되도록 연결할 수 없습니다.';visited.add(p);p=map.get(p)?.parentId||'';}
+   if(n.leaderNo){if(!available.has(n.leaderNo))return '선택한 담당자가 현재 부서 직원에 없습니다.';if(leaderUsed.has(n.leaderNo))return '한 직원은 한 조직라인의 총괄·조장만 맡도록 지정해 주세요.';leaderUsed.add(n.leaderNo);}
+  }
+  return '';
+ }
+ function save(){collect();if(!draft)return;if(!ready())return alert('공동 DB 동기화·저장 완료 후 다시 시도해 주세요.');
+  if(window.__hrOrgChartR8?.getState?.().dirty)return alert('저장하지 않은 자유 배치 위치가 있습니다. 위치를 먼저 저장해 주세요.');
+  if(observedValue()!==observed)return alert('다른 사용자의 조직도 변경이 먼저 반영됐습니다. 페이지를 다시 열어 최신 상태를 확인해 주세요.');
+  const err=validate();if(err)return alert(err);
+  const next=normalized(draft);for(const n of next.nodes)if(n.leaderNo)next.assignments[n.leaderNo]=n.id;
+  if(JSON.stringify(next)===JSON.stringify(current()))return alert('변경된 조직라인이 없습니다.');
+  db.settings??={};db.settings.orgChartHierarchyV2??={};db.settings.orgChartHierarchyV2[key()]=next;
+  observed=observedValue();draft=clone(next);hasEdited=false;
+  commit('부서별 조직도 다단계 라인·책임자 변경',key());alert('다단계 조직라인 저장을 요청했습니다. 공동 DB 저장 완료를 확인해 주세요.');
+ }
+ function photoMap(){const map=new Map();for(const c of $('hrOcBoard')?.querySelectorAll('[data-oc-card]')||[]){const img=c.querySelector('.hr-oc-photo img');if(img?.src)map.set(s(c.dataset.ocCard),img.src);}return map;}
+ function printPerson(e,images,isLeader){const no=s(e.employee_no),src=images.get(no)||'';return `<div class="hr-oc-r10-print-card ${isLeader||leads(e)?'leader':''}">${src?`<img src="${esc(src)}" alt="">`:'<span class="no-photo">사진 없음</span>'}<div class="hr-oc-r10-print-card-info"><div class="first">${esc(e.name)} <span class="no">${esc(no)}</span></div><div class="sub">${esc(rank(e))} · ${esc(role(e))}</div><div class="task">${esc(task(e))}</div><div class="sub">${esc(note(e))}</div></div></div>`;}
+ function printNode(n,depth,images){const member=n.direct.length?[...n.direct].sort(sorter):[];
+  return `<section class="hr-oc-r11-print-node" data-depth="${Math.min(depth,6)}"><header style="margin-left:${Math.min(depth*12,68)}px"><span>${'└ '.repeat(Math.min(depth,5))}${esc(n.name)}</span><small>${n.count}명</small></header>
+   ${n.leader?`<div class="hr-oc-r11-print-prefix">책임자</div><div class="hr-oc-r11-print-members">${printPerson(n.leader,images,true)}</div>`:''}
+   ${member.length?`<div class="hr-oc-r11-print-members">${member.map(e=>printPerson(e,images,false)).join('')}</div>`:''}
+   ${n.children.length?`<div class="hr-oc-r11-print-children-grid" style="--r11-branches:${depth===0&&n.children.length>=2?2:1};${depth===0&&n.children.length>=2?'--oc-r10-print-cols:5;':''}">${n.children.map(ch=>printNode(ch,depth+1,images)).join('')}</div>`:''}</section>`;
+ }
+ const oldPrint=window.__hrOrgChartR10.preparePrint;
+ async function preparePrint(){const data=treeData(rows());if(!data.config.nodes.length)return oldPrint();
+  if(view!==PAGE||!$('hrOcBoard'))return false;await window.__hrOrgChart?.getPhotoReady?.();
+  const staff=rows(),images=photoMap(),sel=selected(),h=window.__hrOrgChartR9?.current?.()||{},date=s(h.date||'').replace(/-/g,'. ')+'.';
+  $('hrOcPrintSheet')?.remove();const sheet=document.createElement('div');sheet.id='hrOcPrintSheet';sheet.setAttribute('aria-label','A3 가로 부서별 다단계 조직도');
+  const content=document.createElement('div');content.id='hrOcPrintContent';content.style.width='1500px';const cols=staff.length>75?11:staff.length>42?9:staff.length>23?8:staff.length>10?6:staff.length>4?4:Math.max(1,Math.min(3,staff.length));window.__hrR11PrintCols=cols;
+  content.innerHTML=`<div class="hr-oc-r10-print-board" style="--oc-r10-print-cols:${cols}"><div class="hr-oc-r10-print-title"><strong>${esc(h.department||sel.department)}</strong><span>${esc(h.company||sel.corporation)} · ${esc(sel.headquarters)} · ${staff.length}명 · ${esc(date)}</span></div>${data.roots.map(n=>`<section class="hr-oc-r11-print-root">${printNode(n,0,images)}</section>`).join('')}${data.extra.length?`<section class="hr-oc-r11-print-root"><div class="hr-oc-r11-print-node" data-depth="0"><header>미배정 직원 <small>${data.extra.length}명</small></header><div class="hr-oc-r11-print-members">${data.extra.map(e=>printPerson(e,images,false)).join('')}</div></div></section>`:''}</div>`;
+  sheet.append(content);document.body.append(sheet);sheet.style.cssText='display:block;position:absolute;left:-99999px;top:0;visibility:hidden;width:400mm;height:277mm;overflow:hidden';
+  const width=400/25.4*96,height=277/25.4*96,naturalW=1500,naturalH=Math.max(1,content.scrollHeight),scale=Math.min(width/naturalW,height/naturalH)*.982;
+  content.style.transform=`scale(${scale.toFixed(5)})`;content.style.left=Math.max(0,Math.floor((width-naturalW*scale)/2))+'px';content.style.top=Math.max(0,Math.floor((height-naturalH*scale)/2))+'px';
+  sheet.removeAttribute('style');document.body.classList.add('hr-oc-printing');await Promise.allSettled([...content.querySelectorAll('img')].map(img=>img.decode?.()||Promise.resolve()));
+  window.__hrOcPrintMetrics={scale,layoutWidth:naturalW,layoutHeight:naturalH,printWidth:width,printHeight:height,employeeCards:staff.length,recursiveTree:true};return true;
+ }
+ window.__hrOrgChartR10.chart=chart;
+ window.__hrOrgChartR10.preparePrint=preparePrint;
+ const oldRender=render;render=function(){const result=oldRender.apply(this,arguments);if(view===PAGE)injectManager();return result;};
+ document.addEventListener('click',event=>{if(view!==PAGE)return;const e=event.target;
+  if(e.closest('#hrOcR11AddRoot')){event.preventDefault();makeNode();return;}
+  const child=e.closest('[data-r11-child]');if(child){event.preventDefault();makeNode(child.dataset.r11Child);return;}
+  const del=e.closest('[data-r11-delete]');if(del){event.preventDefault();deleteNode(del.dataset.r11Delete);return;}
+  const up=e.closest('[data-r11-up]');if(up){event.preventDefault();moveNode(up.dataset.r11Up,-1);return;}
+  const down=e.closest('[data-r11-down]');if(down){event.preventDefault();moveNode(down.dataset.r11Down,1);return;}
+  if(e.closest('#hrOcR11Save')){event.preventDefault();save();return;}
+ });
+ document.addEventListener('input',event=>{if(view!==PAGE||!event.target.closest('#hrOcR11Manager'))return;hasEdited=true;});
+ document.addEventListener('change',event=>{if(view!==PAGE)return;
+  const el=event.target;if(!el.closest('#hrOcR11Manager'))return;hasEdited=true;
+  if(el.matches('[data-r11-parent]')){collect();const n=draft.nodes.find(x=>x.id===el.dataset.r11Parent);if(n){const descendants=childIds(n.id,draft.nodes);if(descendants.has(n.parentId)){n.parentId='';alert('자신 또는 자신의 하위 라인을 상위로 선택할 수 없습니다.');}}updateManager();}
+ });
+ document.addEventListener('change',event=>{if(view!==PAGE||!hasEdited)return;const el=event.target;if(!['hrOcCorp','hrOcHQ','hrOcDept'].includes(el.id))return;
+  if(!confirm('저장하지 않은 다단계 조직라인 변경사항이 있습니다. 저장하지 않고 다른 부서로 이동할까요?')){
+   const v=selected();el.value=el.id==='hrOcCorp'?v.corporation:el.id==='hrOcHQ'?v.headquarters:v.department;
+   event.preventDefault();event.stopImmediatePropagation();return;
+  }hasEdited=false;
+ },true);
+ window.__hrOrgChartR11={getTree:()=>treeData(rows()),getDraft:()=>clone(draft||current()),chart,preparePrint};
+})();
+</script>
+
 </body></html>
