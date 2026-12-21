@@ -9799,4 +9799,236 @@ addButtons();
  window.__hrOrgChartR19={decorateScreen,decoratePrint,isRoleHolder,version:'R19'};
 })();
 </script>
+<style id="hrOrgChartR20Style">
+/* R20 is a presentation-only layer over the existing R19 organization chart. */
+@media screen {
+ #hrOcBoard.hr-oc-r20-active { position:relative; overflow-x:auto; }
+ #hrOcBoard.hr-oc-r20-active .hr-oc-r11-children.hr-oc-r20-spread {
+   display:grid!important;
+   grid-template-columns:repeat(var(--r20-main),minmax(210px,1fr)) repeat(var(--r20-aux),minmax(180px,.84fr))!important;
+   gap:8px!important; align-items:start!important; justify-content:stretch!important;
+   width:100%!important; padding:30px 0 0!important; margin:15px 0 0!important;
+   border:0!important; min-width:max-content; position:relative;
+ }
+ #hrOcBoard.hr-oc-r20-active .hr-oc-r11-children.hr-oc-r20-spread>.hr-oc-r11-node {
+   box-sizing:border-box!important; width:100%!important; min-width:0!important; max-width:none!important;
+   border:1px solid #ccd9e8!important; border-radius:8px!important; padding:5px!important;
+ }
+ #hrOcBoard.hr-oc-r20-active .hr-oc-r20-auxiliary { background:#fbfcff!important; border-color:#c8d4e4!important; }
+ #hrOcBoard.hr-oc-r20-active .hr-oc-r20-auxiliary>.hr-oc-r11-title { background:#f2f5fa!important; }
+ #hrOcBoard.hr-oc-r20-active .hr-oc-r20-spread>.hr-oc-r20-auxiliary:first-of-type { border-left:2px solid #9cb4d0!important; }
+ /* Replace the older loose stems with measured, continuous connectors. */
+ #hrOcBoard.hr-oc-r20-active .hr-oc-r11-children::before,
+ #hrOcBoard.hr-oc-r20-active .hr-oc-r11-children>.hr-oc-r11-node::before { content:none!important; display:none!important; }
+ #hrOcBoard.hr-oc-r20-active .hr-oc-r11-children:not(.hr-oc-r20-spread){padding-top:26px!important;}
+ #hrOcBoard.hr-oc-r20-active .hr-oc-r20-line-overlay{display:block;position:absolute;top:0;left:0;pointer-events:none;overflow:visible;z-index:3;}
+ #hrOcBoard.hr-oc-r20-active .hr-oc-r20-line-overlay path{fill:none;stroke:#9db4d0;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;}
+}
+#hrOcPrintSheet .hr-oc-r18-children.hr-oc-r20-spread,
+#hrOcPrintSheet .hr-oc-r18-roots.hr-oc-r20-spread{
+ display:grid!important;
+ grid-template-columns:repeat(var(--r20-main),minmax(0,1fr)) repeat(var(--r20-aux),minmax(0,.84fr))!important;
+ gap:7px!important;align-items:start!important;
+}
+#hrOcPrintSheet .hr-oc-r18-children.hr-oc-r20-spread{border-top:0!important;padding-top:20px!important;}
+#hrOcPrintSheet .hr-oc-r18-children:not(.hr-oc-r20-spread){border-top:0!important;padding-top:17px!important;}
+#hrOcPrintSheet .hr-oc-r18-children::before,
+#hrOcPrintSheet .hr-oc-r18-children>.hr-oc-r18-node::before{content:none!important;display:none!important;}
+#hrOcPrintSheet .hr-oc-r20-auxiliary{background:#fbfcff!important;border-color:#b9ccdf!important;}
+#hrOcPrintSheet .hr-oc-r20-auxiliary>.hr-oc-r18-node>.hr-oc-r18-heading{background:#f0f4f8!important;}
+#hrOcPrintSheet .hr-oc-r20-line-overlay{display:block;position:absolute;top:0;left:0;pointer-events:none;overflow:visible;z-index:3;}
+#hrOcPrintSheet .hr-oc-r20-line-overlay path{fill:none;stroke:#a8bdd1;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round;}
+@media print {body.hr-oc-printing #hrOcPrintSheet .hr-oc-r20-auxiliary{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}}
+</style>
+<script id="hrOrgChartR20Script">
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart';
+ const $=id=>document.getElementById(id);
+ const s=x=>String(x??'').trim();
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const selected=()=>window.__hrOrgChart?.getSelected?.()||{};
+ const unitKey=()=>[selected().corporation,selected().headquarters,selected().department].map(s).join('\u241f');
+ const isPrecision=()=>window.__hrOrgChartR18?.isPrecision?.()||/정밀.*(생산|부품)/.test(s(selected().department));
+ const originalPrint=window.__hrOrgChartR10?.preparePrint;
+ const mainPattern=/^(?:[A-Za-z0-9]{1,4}|제?\d{1,3})(?:조|라인)$/u;
+ const koMainPattern=/^[가-힣]{1,5}\s*[ABCabc123]\s*(?:조|라인)$/u;
+ function classify(nodes){
+  const input=Array.isArray(nodes)?nodes.filter(Boolean):[];
+  const important=n=>mainPattern.test(s(n.name).replace(/\s+/g,''))||koMainPattern.test(s(n.name));
+  const main=input.filter(important),aux=input.filter(n=>!important(n));
+  if(main.length<2||!aux.length)return {split:false,ordered:input,mainCount:input.length,auxCount:0};
+  return {split:true,ordered:[...main,...aux],mainCount:main.length,auxCount:aux.length};
+ }
+ function direct(el,selector){try{return el?.querySelector(':scope > '+selector)||null;}catch(_){return null;}}
+ function groupRows(items){
+  const groups=[];
+  for(const item of items.sort((a,b)=>a.y-b.y||a.x-b.x)){
+   let g=groups.find(z=>Math.abs(z.y-item.y)<12);
+   if(!g){g={y:item.y,items:[]};groups.push(g);}g.items.push(item);
+  }
+  return groups;
+ }
+ function drawLines(container,kind){
+  if(!container?.isConnected)return;
+  container.querySelector(':scope > .hr-oc-r20-line-overlay')?.remove();
+  const screen=kind==='screen',nodeCls=screen?'.hr-oc-r11-node':'.hr-oc-r18-node';
+  const headCls=screen?'.hr-oc-r11-title':'.hr-oc-r18-heading';
+  const childrenCls=screen?'.hr-oc-r11-children':'.hr-oc-r18-children';
+  const localCls=screen?'.hr-oc-r11-local':'.hr-oc-r18-leader';
+  const R=container.getBoundingClientRect();
+  const width=Math.max(container.scrollWidth,container.clientWidth),height=Math.max(container.scrollHeight,container.clientHeight);
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.classList.add('hr-oc-r20-line-overlay');
+  svg.setAttribute('width',String(width));svg.setAttribute('height',String(height));svg.setAttribute('viewBox',`0 0 ${width} ${height}`);svg.setAttribute('aria-hidden','true');
+  const pos=(rect)=>({left:rect.left-R.left+container.scrollLeft,top:rect.top-R.top+container.scrollTop,right:rect.right-R.left+container.scrollLeft,bottom:rect.bottom-R.top+container.scrollTop,mid:(rect.left+rect.right)/2-R.left+container.scrollLeft});
+  function path(d){const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);svg.appendChild(p);}
+  for(const parent of container.querySelectorAll(nodeCls)){
+   const ch=direct(parent,childrenCls);if(!ch)continue;
+   const children=[...ch.children].filter(el=>el.matches(nodeCls));if(!children.length)continue;
+   const parentHead=direct(parent,headCls),local=direct(parent,localCls);
+   const anchorEl=screen?(local||parentHead):(direct(parent,'.hr-oc-r18-people')||local||parentHead);
+   if(!anchorEl)continue;
+   const start=pos(anchorEl.getBoundingClientRect());
+   const startX=start.mid,startY=start.bottom+1;
+   const boxes=children.map(c=>direct(c,headCls)).filter(Boolean).map(el=>{const b=pos(el.getBoundingClientRect());return {x:b.mid,y:b.top-1,left:b.left,centerY:(b.top+b.bottom)/2};});
+   if(!boxes.length)continue;
+   const rows=groupRows(boxes);
+   if(rows.length===1){
+    const xs=boxes.map(b=>b.x),first=Math.min(...xs),last=Math.max(...xs),childY=Math.min(...boxes.map(b=>b.y));
+    if(childY<=startY+3)continue;
+    const bus=Math.min(childY-5,Math.max(startY+7,(startY+childY)/2));
+    path(`M ${startX.toFixed(1)} ${startY.toFixed(1)} V ${bus.toFixed(1)}`);
+    if(boxes.length>1)path(`M ${first.toFixed(1)} ${bus.toFixed(1)} H ${last.toFixed(1)}`);
+    for(const b of boxes){path(`M ${b.x.toFixed(1)} ${bus.toFixed(1)} V ${b.y.toFixed(1)}`);}
+   }else{
+    // Multiple rows: an outside spine avoids the false impression that a lower sibling belongs to the preceding sibling.
+    const firstY=rows[0].y,lastY=Math.max(...boxes.map(b=>b.centerY));
+    const left=Math.min(...boxes.map(b=>b.left));
+    const spineX=Math.max(2,left-8);
+    const elbowY=Math.min(firstY-4,Math.max(startY+5,startY+10));
+    if(firstY<=startY+3)continue;
+    path(`M ${startX.toFixed(1)} ${startY.toFixed(1)} V ${elbowY.toFixed(1)} H ${spineX.toFixed(1)} V ${lastY.toFixed(1)}`);
+    for(const b of boxes){path(`M ${spineX.toFixed(1)} ${b.centerY.toFixed(1)} H ${b.left.toFixed(1)}`);}
+   }
+  }
+  container.style.position='relative';container.appendChild(svg);
+ }
+ let observer=null,frame=0;
+ function scheduleLines(){if(frame)cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{frame=0;const board=$('hrOcBoard');if(board&&view===PAGE&&!isPrecision())drawLines(board,'screen');});}
+ function decorate(){
+  if(view!==PAGE||isPrecision())return;
+  const board=$('hrOcBoard'),tree=window.__hrOrgChartR11?.getTree?.();if(!board||!tree?.roots?.length)return;
+  board.classList.add('hr-oc-r20-active');
+  const treeNodes=Array.isArray(tree.config?.nodes)?tree.config.nodes:[];
+  const byNode=new Map(treeNodes.map(n=>[s(n.id),n]));
+  const mapping=new Map();
+  for(const n of treeNodes){if(!mapping.has(s(n.parentId)))mapping.set(s(n.parentId),[]);mapping.get(s(n.parentId)).push(n);}
+  for(const div of board.querySelectorAll('.hr-oc-r11-children')){
+   const parent=div.closest('.hr-oc-r11-node');if(!parent)continue;
+   const config=classify(mapping.get(s(parent.dataset.ocParent))||[]);
+   div.classList.remove('hr-oc-r20-spread');div.style.removeProperty('--r20-main');div.style.removeProperty('--r20-aux');
+   if(!config.split)continue;
+   const elements=new Map([...div.children].filter(x=>x.classList.contains('hr-oc-r11-node')).map(x=>[s(x.dataset.ocParent),x]));
+   const ordered=config.ordered.map(n=>elements.get(s(n.id))).filter(Boolean);
+   if(ordered.length!==config.ordered.length)continue;
+   div.classList.add('hr-oc-r20-spread');div.style.setProperty('--r20-main',String(config.mainCount));div.style.setProperty('--r20-aux',String(config.auxCount));
+   ordered.forEach((el,i)=>{el.classList.toggle('hr-oc-r20-auxiliary',i>=config.mainCount);div.appendChild(el);});
+  }
+  if(observer)observer.disconnect();
+  if(typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(scheduleLines);observer.observe(board);}
+  scheduleLines();
+ }
+ function photos(){const out=new Map();for(const c of $('hrOcBoard')?.querySelectorAll('[data-oc-card]')||[]){const im=c.querySelector('.hr-oc-photo img');if(im?.src)out.set(s(c.dataset.ocCard),im.src);}return out;}
+ function roleCard(e,images,key,isLeader){const no=s(e.employee_no),src=images.get(no),f=window.__hrOrgChartR15?.format?.(e,key)||{};
+  return `<div class="hr-oc-r18-card${isLeader?' leader':''}" data-r12-person="${esc(no)}">${src?`<img src="${esc(src)}" alt="">`:'<span class="no-photo">사진 없음</span>'}<div class="hr-oc-r18-card-info"><div class="name">${esc(e.name||'미등록')} <span class="no">${esc(no)}</span></div><div class="detail">${esc(f.line||s(e.position)||'미지정')}</div>${f.note?`<div class="detail">담당 업무: ${esc(f.note)}</div>`:''}</div></div>`;
+ }
+ function gridFor(children,width,depth){const count=children.length;const max=depth<=0?4:depth===1?3:2;const cols=Math.max(1,Math.min(count,max,Math.floor((width+8)/(depth<2?205:195))));return Math.max(1,cols);}
+ function printNode(n,depth,width,images,key){
+  const children=n.children||[],classifyChild=classify(children),sorted=classifyChild.ordered;
+  const spread=classifyChild.split,cols=gridFor(sorted,width,depth),leader=n.leader?`<div class="hr-oc-r18-leader">${roleCard(n.leader,images,key,true)}</div>`:'';
+  const own=n.direct?.length?`<div class="hr-oc-r18-label">직속 담당자</div><div class="hr-oc-r18-people">${n.direct.map(e=>roleCard(e,images,key,false)).join('')}</div>`:'';
+  const childWidth=spread?width/Math.max(1,sorted.length):width/cols;
+  const childStyle=spread?`--r20-main:${classifyChild.mainCount};--r20-aux:${classifyChild.auxCount}`:`--r18-columns:repeat(${cols},minmax(0,1fr))`;
+  const next=sorted.length?`<div class="hr-oc-r18-children ${spread?'hr-oc-r20-spread':''}" data-r18-child-count="${sorted.length}" style="${childStyle}">${sorted.map((c,i)=>`<div class="hr-oc-r20-child-wrap${spread&&i>=classifyChild.mainCount?' hr-oc-r20-auxiliary':''}">${printNode(c,depth+1,childWidth,images,key)}</div>`).join('')}</div>`:'';
+  return `<section class="hr-oc-r18-node" data-depth="${Math.min(depth,7)}" data-r18-node="${esc(n.id)}"><header class="hr-oc-r18-heading"><span>${esc(n.name)}</span><small>${Number(n.count)||0}명</small></header>${leader}${own}${next}</section>`;
+ }
+ function hasSpecialLayout(roots){if(classify(roots).split)return true;return (roots||[]).some(n=>hasSpecialLayout(n.children||[]));}
+ function leftovers(extra,images,key){if(!extra?.length)return '';return `<section class="hr-oc-r18-unassigned"><header>조직라인 미배정 직원 (${extra.length}명)</header><div class="hr-oc-r18-people">${extra.map(e=>roleCard(e,images,key,false)).join('')}</div></section>`;}
+ async function preparePrint(){
+  if(view!==PAGE||!$('hrOcBoard'))return false;
+  if(isPrecision()){const ok=await originalPrint?.();return Boolean(ok);}
+  const tree=window.__hrOrgChartR11?.getTree?.();if(!tree?.config?.nodes?.length||!hasSpecialLayout(tree.roots||[])){const ok=await originalPrint?.();return Boolean(ok);}
+  await window.__hrOrgChart?.getPhotoReady?.();
+  const rootList=tree.roots||[],extra=tree.extra||[],h=window.__hrOrgChartR9?.current?.()||{},sel=selected(),key=unitKey(),imgs=photos();
+  const totals=rootList.reduce((n,r)=>n+(Number(r.count)||0),0)+extra.length;
+  const rootsClass=classify(rootList),width=1300;
+  const rootCount=rootsClass.ordered.length,cols=rootCount<=4?rootCount:Math.min(4,rootCount);
+  const gridStyle=rootsClass.split?`--r20-main:${rootsClass.mainCount};--r20-aux:${rootsClass.auxCount}`:`--r18-columns:repeat(${Math.max(1,cols)},minmax(0,1fr))`;
+  const rootsHtml=rootsClass.ordered.map((r,i)=>`<div class="hr-oc-r20-child-wrap ${rootsClass.split&&i>=rootsClass.mainCount?'hr-oc-r20-auxiliary':''}">${printNode(r,0,width/Math.max(1,rootCount),imgs,key)}</div>`).join('');
+  const date=s(h.date).replace(/-/g,'. ')+(h.date?'.':'');
+  $('hrOcPrintSheet')?.remove();const sheet=document.createElement('div');sheet.id='hrOcPrintSheet';sheet.setAttribute('aria-label','A3 가로 부서별 조직도');
+  const content=document.createElement('div');content.id='hrOcPrintContent';content.style.width=width+'px';
+  content.innerHTML=`<div class="hr-oc-r18-board"><div class="hr-oc-r18-title"><strong>${esc(h.department||sel.department||'부서별 조직도')}</strong><span>${esc(h.company||sel.corporation)} · ${esc(sel.headquarters)} · ${totals}명 · ${esc(date)}</span></div><div class="hr-oc-r18-roots ${rootsClass.split?'hr-oc-r20-spread':''}" style="${gridStyle}">${rootsHtml}</div>${leftovers(extra,imgs,key)}</div>`;
+  sheet.append(content);document.body.append(sheet);
+  sheet.style.cssText='display:block;position:absolute;left:-10000px;top:0;visibility:hidden;width:400mm;height:277mm;overflow:hidden';
+  const board=content.querySelector('.hr-oc-r18-board');
+  drawLinesPrint(board);
+  const targetW=400/25.4*96,targetH=277/25.4*96;
+  const naturalW=Math.max(width,content.scrollWidth),naturalH=Math.max(1,content.scrollHeight);
+  const scale=Math.min(targetW/naturalW,targetH/naturalH,1.14)*.980;
+  content.style.transform=`scale(${scale.toFixed(5)})`;
+  content.style.left=Math.max(0,Math.round((targetW-naturalW*scale)/2))+'px';
+  content.style.top=Math.max(0,Math.round((targetH-naturalH*scale)/2))+'px';
+  sheet.removeAttribute('style');document.body.classList.add('hr-oc-printing');
+  await Promise.allSettled([...content.querySelectorAll('img')].map(im=>im.decode?.()||Promise.resolve()));
+  window.__hrOrgChartR19?.decoratePrint?.();
+  const cards=[...content.querySelectorAll('[data-r12-person]')];
+  window.__hrOcPrintMetrics={version:'R20',scale,layoutWidth:naturalW,layoutHeight:naturalH,printWidth:targetW,printHeight:targetH,
+    employeeCards:cards.length,uniqueEmployees:new Set(cards.map(c=>c.dataset.r12Person)).size,totalEmployees:totals,
+    preservesHierarchy:true,auxiliaryGroups:board.querySelectorAll('.hr-oc-r20-auxiliary').length,onePageTarget:true};
+  return true;
+ }
+ function drawLinesPrint(board){
+  if(!board)return;
+  board.querySelector(':scope > .hr-oc-r20-line-overlay')?.remove();
+  const r=board.getBoundingClientRect(),width=Math.max(board.scrollWidth,board.clientWidth),height=Math.max(board.scrollHeight,board.clientHeight);
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.classList.add('hr-oc-r20-line-overlay');
+  svg.setAttribute('width',String(width));svg.setAttribute('height',String(height));svg.setAttribute('viewBox',`0 0 ${width} ${height}`);svg.setAttribute('aria-hidden','true');
+  const box=el=>{const q=el.getBoundingClientRect();return {x:(q.left+q.right)/2-r.left,y:q.top-r.top,bottom:q.bottom-r.top,left:q.left-r.left,midY:(q.top+q.bottom)/2-r.top};};
+  function path(d){const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);svg.appendChild(p);}
+  for(const n of board.querySelectorAll('.hr-oc-r18-node')){
+   const branch=direct(n,'.hr-oc-r18-children');if(!branch)continue;
+   const children=[...branch.children].map(w=>direct(w,'.hr-oc-r18-node')).filter(Boolean);
+   if(!children.length)continue;
+   const anchor=direct(n,'.hr-oc-r18-leader')||direct(n,'.hr-oc-r18-people')||direct(n,'.hr-oc-r18-heading');
+   const heads=children.map(c=>direct(c,'.hr-oc-r18-heading')).filter(Boolean);
+   if(!anchor||heads.length!==children.length)continue;
+   const from=box(anchor),targets=heads.map(box),startY=from.bottom+1,firstY=Math.min(...targets.map(x=>x.y));
+   if(firstY-startY<7)continue;
+   if(Math.max(...targets.map(x=>x.y))-firstY<12){
+    const bus=(startY+firstY)/2,xs=targets.map(x=>x.x);
+    path(`M ${from.x.toFixed(1)} ${startY.toFixed(1)} V ${bus.toFixed(1)}`);
+    if(targets.length>1)path(`M ${Math.min(...xs).toFixed(1)} ${bus.toFixed(1)} H ${Math.max(...xs).toFixed(1)}`);
+    for(const t of targets)path(`M ${t.x.toFixed(1)} ${bus.toFixed(1)} V ${t.y.toFixed(1)}`);
+   }else{
+    // Draw an outside spine for stacked siblings, never a line through the intervening cards.
+    const spine=Math.max(3,Math.min(...targets.map(t=>t.left))-6);
+    const elbow=Math.min(firstY-3,startY+9);
+    const last=Math.max(...targets.map(t=>t.midY));
+    path(`M ${from.x.toFixed(1)} ${startY.toFixed(1)} V ${elbow.toFixed(1)} H ${spine.toFixed(1)} V ${last.toFixed(1)}`);
+    for(const t of targets)path(`M ${spine.toFixed(1)} ${t.midY.toFixed(1)} H ${t.left.toFixed(1)}`);
+   }
+  }
+  board.style.position='relative';board.appendChild(svg);
+ }
+ const prevRender=render;
+ render=function(){const result=prevRender.apply(this,arguments);if(view===PAGE)decorate();return result;};
+ window.addEventListener('resize',scheduleLines);
+ if(window.__hrOrgChartR10)window.__hrOrgChartR10.preparePrint=preparePrint;
+ if(window.__hrOrgChartR11)window.__hrOrgChartR11.preparePrint=preparePrint;
+ if(window.__hrOrgChartR18)window.__hrOrgChartR18.preparePrint=preparePrint;
+ window.__hrOrgChartR20={classify,decorate,preparePrint,drawLinesPrint,version:'R20'};
+})();
+</script>
+
 </body></html>
