@@ -9170,4 +9170,112 @@ addButtons();
 })();
 </script>
 
+<style id="hrOrgChartR12PrintStyle">
+/* R12: print-only landscape grid for existing nested plant/team/line hierarchy.
+   Does not change the shared hierarchy, personnel records, or on-screen chart. */
+.hr-oc-r12-print-board{box-sizing:border-box;width:100%;padding:7px 9px;color:#21354e;background:#fff;font-family:'Malgun Gothic','Apple SD Gothic Neo',Arial,sans-serif}
+.hr-oc-r12-head{display:flex;justify-content:space-between;align-items:baseline;gap:18px;margin:0 0 8px;padding:2px 4px 7px;border-bottom:2px solid #aabed8}
+.hr-oc-r12-head strong{font-size:23px;font-weight:800;white-space:nowrap}
+.hr-oc-r12-head span{font-size:12px;text-align:right;color:#516985}
+.hr-oc-r12-root-grid{display:grid;grid-template-columns:repeat(var(--r12-root-cols,3),minmax(0,1fr));align-items:start;gap:9px}
+.hr-oc-r12-root{box-sizing:border-box;border:1px solid #bfd0e5;border-radius:6px;padding:5px;min-width:0;background:#fff}
+.hr-oc-r12-node{min-width:0;margin:0 0 3px;break-inside:avoid}
+.hr-oc-r12-node>header{display:flex;justify-content:space-between;align-items:center;gap:6px;min-width:0;background:#edf3fb;border-radius:4px;color:#21486f;font-weight:800;font-size:12px;line-height:1.2;padding:3px 6px;margin:0 0 2px}
+.hr-oc-r12-node[data-depth="0"]>header{background:#dfebfa;font-size:14px;padding:5px 8px}
+.hr-oc-r12-node[data-depth="1"]>header{background:#e8f1fa;font-size:13px}
+.hr-oc-r12-node[data-depth="2"]>header{background:#f0f4f9}
+.hr-oc-r12-node>header span:first-child{min-width:0;overflow-wrap:anywhere}
+.hr-oc-r12-node>header small{flex-shrink:0;color:#5d7088;font-size:10px;font-weight:600;white-space:nowrap}
+.hr-oc-r12-children{display:grid;grid-template-columns:1fr;gap:2px;padding:0 0 0 4px}
+.hr-oc-r12-members{display:grid;grid-template-columns:repeat(var(--r12-slots,4),minmax(0,1fr));gap:4px;padding:2px 1px 2px;align-items:stretch}
+.hr-oc-r12-label{padding:2px 2px 0;color:#456080;font-size:10.6px;font-weight:750}
+.hr-oc-r12-card{display:flex;box-sizing:border-box;min-width:0;min-height:49px;gap:3px;padding:2px 3px;overflow:hidden;align-items:flex-start;border:1px solid #c7d3e1;border-radius:3px;background:#fff;break-inside:avoid}
+.hr-oc-r12-card.leader{border-color:#dca343;background:#fffcf5}
+.hr-oc-r12-card img,.hr-oc-r12-card .no-photo{width:30px;height:42px;flex:0 0 30px;box-sizing:border-box;object-fit:contain;border-radius:2px;background:#edf2f7}
+.hr-oc-r12-card .no-photo{display:flex;align-items:center;justify-content:center;text-align:center;font-size:8px;color:#7c8ca0}
+.hr-oc-r12-card-info{min-width:0;flex:1;font-size:9.4px;line-height:1.14;overflow-wrap:anywhere}
+.hr-oc-r12-card-info>div{display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hr-oc-r12-card-info .name{font-weight:800;font-size:10px;color:#233d5d}
+.hr-oc-r12-card-info .no{font-weight:500;font-size:8.7px;color:#61758c}
+.hr-oc-r12-card-info .detail{font-size:9px;color:#52667d}
+.hr-oc-r12-card-info .work{color:#285683;font-size:9px}
+.hr-oc-r12-unassigned{margin-top:5px}
+@media print{
+ @page{size:A3 landscape;margin:8mm}
+ body.hr-oc-printing #hrOcPrintSheet{overflow:hidden!important;width:400mm!important;height:277mm!important;page-break-after:avoid!important}
+ body.hr-oc-printing #hrOcPrintContent{position:absolute!important;transform-origin:top left!important}
+ body.hr-oc-printing .hr-oc-r12-print-board{background:white!important}
+ body.hr-oc-printing .hr-oc-r12-card,body.hr-oc-printing .hr-oc-r12-node,body.hr-oc-printing .hr-oc-r12-root{break-inside:avoid!important}
+ body.hr-oc-printing .hr-oc-r12-node>header,body.hr-oc-printing .hr-oc-r12-root{print-color-adjust:exact!important;-webkit-print-color-adjust:exact!important}
+}
+</style>
+<script id="hrOrgChartR12PrintScript">
+/* R12 corrected actual A3 print algorithm. Existing screen layout and saved assignments untouched. */
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart';
+ const $=id=>document.getElementById(id);
+ const s=v=>String(v??'').trim();
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const depthTitle=(depth,leader)=>!leader?'담당자':depth===0?'총괄':depth===1?'조장':depth===2?'관리자':'담당자';
+ function imagesFromScreen(){const m=new Map();for(const c of $('hrOcBoard')?.querySelectorAll('[data-oc-card]')||[]){const img=c.querySelector('.hr-oc-photo img');if(img?.src)m.set(s(c.dataset.ocCard),img.src);}return m;}
+ function overrides(e,unitKey){const o=db.settings?.orgChartDisplayOverridesV1?.[s(e.employee_no)];return o?.unitKey===unitKey?o:null;}
+ function displayRank(e,unitKey){return s(overrides(e,unitKey)?.rank)||s(e.grade)||'미지정';}
+ function displayNote(e,unitKey){return s(overrides(e,unitKey)?.note)||'미지정';}
+ function displayTask(e){return s(window.__hrOrgChart?.getWork?.(e))||'미지정';}
+ function card(e,images,unitKey,duty,isLeader){const no=s(e.employee_no),src=images.get(no);return `<div class="hr-oc-r12-card${isLeader?' leader':''}" data-r12-person="${esc(no)}">${src?`<img src="${esc(src)}" alt="">`:'<span class="no-photo">사진 없음</span>'}<div class="hr-oc-r12-card-info"><div class="name">${esc(e.name||'미등록')} <span class="no">${esc(no)}</span></div><div class="detail">직급 ${esc(displayRank(e,unitKey))} · ${esc(duty)}</div><div class="work">${esc(displayTask(e))}</div><div class="detail">${esc(displayNote(e,unitKey))}</div></div></div>`;}
+ function people(items,images,unitKey,duty,isLeader){if(!items?.length)return '';return `${duty==='담당자'?'':`<div class="hr-oc-r12-label">${esc(duty)}</div>`}<div class="hr-oc-r12-members">${items.map(e=>card(e,images,unitKey,duty,isLeader)).join('')}</div>`;}
+ function node(n,depth,images,unitKey){const duty=depthTitle(depth,true);return `<section class="hr-oc-r12-node" data-depth="${Math.min(depth,6)}"><header><span>${esc(n.name)}</span><small>${Number(n.count)||0}명</small></header>${n.leader?people([n.leader],images,unitKey,duty,true):''}${n.direct?.length?people(n.direct,images,unitKey,'담당자',false):''}${n.children?.length?`<div class="hr-oc-r12-children">${n.children.map(ch=>node(ch,depth+1,images,unitKey)).join('')}</div>`:''}</section>`;}
+ function metrics(content,targetW,targetH,naturalW){const naturalH=Math.max(1,content.scrollHeight);const scale=Math.min(targetW/naturalW,targetH/naturalH,1.12)*.989;const x=Math.max(0,Math.round((targetW-naturalW*scale)/2));const y=Math.max(0,Math.round((targetH-naturalH*scale)/2));return {naturalW,naturalH,scale,x,y,utilWidth:naturalW*scale/targetW,utilHeight:naturalH*scale/targetH};}
+ async function preparePrint(){
+  const tree=window.__hrOrgChartR11?.getTree?.();if(!tree)return false;
+  if(view!==PAGE||!$('hrOcBoard'))return false;
+  await window.__hrOrgChart?.getPhotoReady?.();
+  const unit=window.__hrOrgChart?.getSelected?.()||{};
+  const unitKey=[unit.corporation,unit.headquarters,unit.department].map(s).join('\u241f');
+  const heads=window.__hrOrgChartR9?.current?.()||{};
+  // All departments use the same print engine. For a department without explicit
+  // hierarchy, show its existing per-person work groups without modifying data.
+  const noHierarchy=!tree.config?.nodes?.length;
+  let rootNodes=tree.roots,extraPeople=tree.extra;
+  if(noHierarchy){
+   const grouped=new Map();
+   for(const person of tree.extra){const work=displayTask(person);if(!grouped.has(work))grouped.set(work,[]);grouped.get(work).push(person);}
+   rootNodes=[{id:'__r12_virtual',name:s(unit.department)||'부서별 인원',count:tree.extra.length,leader:null,direct:[],children:[...grouped].map(([name,people])=>({id:'__r12_task_'+name,name,count:people.length,leader:null,direct:people,children:[]}))}];
+   extraPeople=[];
+  }
+  const total=rootNodes.reduce((v,r)=>v+(Number(r.count)||0),0)+extraPeople.length;
+  const date=s(heads.date).replace(/-/g,'. ')+(heads.date?'.':'');
+  const widthPx=1540;
+  const roots=rootNodes.length;
+  const cols=roots>=4?Math.min(4,roots):Math.max(1,roots);
+  const weights=rootNodes.map(r=>Math.max(0.8,Math.sqrt(Math.max(1,Number(r.count)||1))));
+  const weighted=cols===roots&&roots>1;const sumWeights=weights.reduce((a,b)=>a+b,0)||1;
+  const templates=weighted?weights.map(w=>(w/sumWeights*100).toFixed(3)+'%').join(' '):'repeat('+cols+',minmax(0,1fr))';
+  const perRootSlots=rootNodes.map((r,i)=>Math.max(1,Math.min(7,Math.floor((widthPx-12*(cols-1))*(weighted?weights[i]/sumWeights:1/cols)/106))));
+  const images=imagesFromScreen();
+  $('hrOcPrintSheet')?.remove();
+  const sheet=document.createElement('div');sheet.id='hrOcPrintSheet';sheet.setAttribute('aria-label','A3 가로 인쇄 전용 다단계 조직도');
+  const content=document.createElement('div');content.id='hrOcPrintContent';
+  content.style.width=widthPx+'px';
+  content.innerHTML=`<div class="hr-oc-r12-print-board" style="--r12-root-cols:${cols}"><div class="hr-oc-r12-head"><strong>${esc(heads.department||unit.department||'부서별 조직도')}</strong><span>${esc(heads.company||unit.corporation)} · ${esc(unit.headquarters)} · ${total}명 · ${esc(date)}</span></div><div class="hr-oc-r12-root-grid" style="grid-template-columns:${templates}">${rootNodes.map((r,i)=>`<div class="hr-oc-r12-root" style="--r12-slots:${perRootSlots[i]}">${node(r,0,images,unitKey)}</div>`).join('')}</div>${extraPeople.length?`<div class="hr-oc-r12-unassigned">${people(extraPeople,images,unitKey,'미배정 직원',false)}</div>`:''}</div>`;
+  sheet.append(content);document.body.append(sheet);
+  sheet.style.cssText='display:block;position:absolute;left:-10000px;top:0;visibility:hidden;width:400mm;height:277mm;overflow:hidden';
+  // CSS 96 px per inch, 400x277 mm sheet inside landscape A3 with margins.
+  const targetW=400/25.4*96,targetH=277/25.4*96;
+  const m=metrics(content,targetW,targetH,widthPx);
+  content.style.transform=`scale(${m.scale.toFixed(5)})`;
+  content.style.left=m.x+'px';content.style.top=m.y+'px';
+  sheet.removeAttribute('style');document.body.classList.add('hr-oc-printing');
+  await Promise.allSettled([...content.querySelectorAll('img')].map(i=>i.decode?.()||Promise.resolve()));
+  window.__hrOcPrintMetrics={...m,printWidth:targetW,printHeight:targetH,employeeCards:content.querySelectorAll('[data-r12-person]').length,topLevelRoots:roots,columns:cols,slotsPerLine:perRootSlots,version:'R12'};
+  return true;
+ }
+ const oldPrint=window.__hrOrgChartR10?.preparePrint;
+ window.__hrOrgChartR12={oldPrint,preparePrint};
+ if(window.__hrOrgChartR10)window.__hrOrgChartR10.preparePrint=preparePrint;
+ if(window.__hrOrgChartR11)window.__hrOrgChartR11.preparePrint=preparePrint;
+})();
+</script>
+
 </body></html>
