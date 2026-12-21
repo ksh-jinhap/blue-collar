@@ -10031,4 +10031,128 @@ addButtons();
 })();
 </script>
 
+
+<style id="hrOrgChartR21Style">
+/* R21: clean, consistent connectors for screen + print */
+@media screen {
+ #hrOcBoard.hr-oc-r21-clean .hr-oc-r11-tree,
+ #hrOcBoard.hr-oc-r21-clean .hr-oc-r11-children{position:relative}
+ #hrOcBoard.hr-oc-r21-clean .hr-oc-r11-children{padding-top:28px!important;margin-top:10px!important;border-top:0!important}
+ #hrOcBoard.hr-oc-r21-clean .hr-oc-r11-children::before,
+ #hrOcBoard.hr-oc-r21-clean .hr-oc-r11-children>.hr-oc-r11-node::before{content:none!important;display:none!important}
+ #hrOcBoard.hr-oc-r21-clean .hr-oc-r11-node{position:relative}
+ #hrOcBoard.hr-oc-r21-clean .hr-oc-r20-line-overlay,
+ #hrOcBoard.hr-oc-r21-clean .hr-oc-r21-line-overlay{display:block;position:absolute;top:0;left:0;pointer-events:none;overflow:visible;z-index:4}
+ #hrOcBoard.hr-oc-r21-clean .hr-oc-r21-line-overlay path{fill:none;stroke:#a5bbd3;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+ #hrOcBoard.hr-oc-r21-clean .hr-oc-r11-local,
+ #hrOcBoard.hr-oc-r21-clean .hr-oc-r11-title{position:relative;z-index:5}
+}
+#hrOcPrintSheet .hr-oc-r18-children{padding-top:22px!important;margin-top:8px!important;border-top:0!important}
+#hrOcPrintSheet .hr-oc-r18-children::before,
+#hrOcPrintSheet .hr-oc-r18-children>.hr-oc-r18-node::before{content:none!important;display:none!important}
+#hrOcPrintSheet .hr-oc-r21-line-overlay{display:block;position:absolute;top:0;left:0;pointer-events:none;overflow:visible;z-index:4}
+#hrOcPrintSheet .hr-oc-r21-line-overlay path{fill:none;stroke:#a8bfd5;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<script id="hrOrgChartR21Script">
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart';
+ const $=id=>document.getElementById(id);
+ const s=x=>String(x??'').trim();
+ const selected=()=>window.__hrOrgChart?.getSelected?.()||{};
+ const isPrecision=()=>window.__hrOrgChartR18?.isPrecision?.()||/정밀.*(생산|부품)/.test(s(selected().department));
+ const prevPrint=window.__hrOrgChartR20?.preparePrint||window.__hrOrgChartR18?.preparePrint||window.__hrOrgChartR10?.preparePrint;
+ function direct(el,selector){try{return el?.querySelector(':scope > '+selector)||null;}catch(_){return null;}}
+ function pos(rect,ref,scrollX=0,scrollY=0){return {left:rect.left-ref.left+scrollX,right:rect.right-ref.left+scrollX,top:rect.top-ref.top+scrollY,bottom:rect.bottom-ref.top+scrollY,x:(rect.left+rect.right)/2-ref.left+scrollX,y:(rect.top+rect.bottom)/2-ref.top+scrollY};}
+ function groupByRows(items, tolerance=14){
+   const rows=[];
+   for(const item of items.sort((a,b)=>a.top-b.top||a.left-b.left)){
+     let row=rows.find(r=>Math.abs(r.top-item.top)<=tolerance);
+     if(!row){row={top:item.top,items:[]};rows.push(row);} row.items.push(item);
+   }
+   return rows;
+ }
+ function makeSvg(container, cls){
+   container.querySelector(':scope > .hr-oc-r21-line-overlay')?.remove();
+   container.querySelector(':scope > .hr-oc-r20-line-overlay')?.remove();
+   const w=Math.max(container.scrollWidth,container.clientWidth,1), h=Math.max(container.scrollHeight,container.clientHeight,1);
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   svg.classList.add(cls||'hr-oc-r21-line-overlay'); svg.setAttribute('width',String(w)); svg.setAttribute('height',String(h)); svg.setAttribute('viewBox',`0 0 ${w} ${h}`); svg.setAttribute('aria-hidden','true');
+   return svg;
+ }
+ function addPath(svg,d){const p=document.createElementNS('http://www.w3.org/2000/svg','path'); p.setAttribute('d',d); svg.appendChild(p);}
+ function anchorForScreen(node){return direct(node,'.hr-oc-r11-local')||direct(node,'.hr-oc-r11-title')||node;}
+ function headForScreen(node){return direct(node,'.hr-oc-r11-title')||node;}
+ function anchorForPrint(node){return direct(node,'.hr-oc-r18-leader')||direct(node,'.hr-oc-r18-people')||direct(node,'.hr-oc-r18-heading')||node;}
+ function headForPrint(node){return direct(node,'.hr-oc-r18-heading')||node;}
+ function drawBranchLines(container, mode){
+   if(!container?.isConnected)return;
+   const screen=mode==='screen';
+   const nodeSel=screen?'.hr-oc-r11-node':'.hr-oc-r18-node';
+   const childSel=screen?'.hr-oc-r11-children':'.hr-oc-r18-children';
+   const getAnchor=screen?anchorForScreen:anchorForPrint;
+   const getHead=screen?headForScreen:headForPrint;
+   const ref=container.getBoundingClientRect();
+   const svg=makeSvg(container,'hr-oc-r21-line-overlay');
+   for(const parent of container.querySelectorAll(nodeSel)){
+     const childWrap=direct(parent,childSel); if(!childWrap) continue;
+     const childNodes=[...childWrap.children].filter(el=>el.matches(nodeSel) || el.querySelector(nodeSel)).map(el=>el.matches(nodeSel)?el:direct(el,nodeSel)).filter(Boolean);
+     if(!childNodes.length) continue;
+     const aEl=getAnchor(parent), aBox=pos(aEl.getBoundingClientRect(),ref,container.scrollLeft,container.scrollTop);
+     const startX=aBox.x, startY=aBox.bottom+2;
+     const targets=childNodes.map(n=>{
+       const h=getHead(n); const b=pos(h.getBoundingClientRect(),ref,container.scrollLeft,container.scrollTop); return {left:b.left,right:b.right,top:b.top-2,bottom:b.bottom,x:b.x,midY:(b.top+b.bottom)/2};
+     });
+     if(!targets.length) continue;
+     const rows=groupByRows(targets,12);
+     if(rows.length===1){
+       const row=rows[0].items;
+       const childTop=Math.min(...row.map(t=>t.top));
+       if(childTop<=startY+4) continue;
+       const busY=Math.max(startY+10, Math.min(childTop-10, startY + (childTop-startY)*0.52));
+       addPath(svg,`M ${startX.toFixed(1)} ${startY.toFixed(1)} V ${busY.toFixed(1)}`);
+       if(row.length>1){
+         const left=Math.min(...row.map(t=>t.x)), right=Math.max(...row.map(t=>t.x));
+         addPath(svg,`M ${left.toFixed(1)} ${busY.toFixed(1)} H ${right.toFixed(1)}`);
+       }
+       for(const t of row){ addPath(svg,`M ${t.x.toFixed(1)} ${busY.toFixed(1)} V ${t.top.toFixed(1)}`); }
+     } else {
+       const topRow=rows[0].items;
+       const firstTop=Math.min(...targets.map(t=>t.top));
+       if(firstTop<=startY+4) continue;
+       const busY=Math.max(startY+9, Math.min(firstTop-8, startY + (firstTop-startY)*0.50));
+       const spineX=Math.min(...targets.map(t=>t.left)) - 12;
+       const lastMidY=Math.max(...targets.map(t=>t.midY));
+       addPath(svg,`M ${startX.toFixed(1)} ${startY.toFixed(1)} V ${busY.toFixed(1)} H ${spineX.toFixed(1)} V ${lastMidY.toFixed(1)}`);
+       for(const t of topRow){ addPath(svg,`M ${spineX.toFixed(1)} ${busY.toFixed(1)} H ${t.x.toFixed(1)} V ${t.top.toFixed(1)}`); }
+       for(const row of rows.slice(1)){
+         for(const t of row.items){ addPath(svg,`M ${spineX.toFixed(1)} ${t.midY.toFixed(1)} H ${t.left.toFixed(1)}`); }
+       }
+     }
+   }
+   container.style.position='relative';
+   container.appendChild(svg);
+ }
+ let raf=0,ro=null;
+ function redrawScreen(){ if(raf) cancelAnimationFrame(raf); raf=requestAnimationFrame(()=>{ raf=0; const board=$('hrOcBoard'); if(!board||view!==PAGE||isPrecision()) return; board.classList.add('hr-oc-r21-clean'); drawBranchLines(board,'screen'); }); }
+ function decorateScreen(){ const board=$('hrOcBoard'); if(!board||view!==PAGE||isPrecision()) return; board.classList.add('hr-oc-r21-clean'); if(ro) ro.disconnect(); if(typeof ResizeObserver!=='undefined'){ ro=new ResizeObserver(redrawScreen); ro.observe(board);} redrawScreen(); }
+ async function preparePrint(){
+   const ok=typeof prevPrint==='function' ? await prevPrint.apply(this,arguments) : false;
+   if(!ok) return ok;
+   if(isPrecision()) return ok;
+   const sheet=$('hrOcPrintSheet'); const board=sheet?.querySelector('.hr-oc-r18-board')||sheet?.querySelector('#hrOcPrintContent');
+   if(board) drawBranchLines(board,'print');
+   return ok;
+ }
+ const prevRender=render;
+ render=function(){ const result=prevRender.apply(this,arguments); if(view===PAGE) decorateScreen(); return result; };
+ window.addEventListener('resize',redrawScreen);
+ if(window.__hrOrgChartR10) window.__hrOrgChartR10.preparePrint=preparePrint;
+ if(window.__hrOrgChartR11) window.__hrOrgChartR11.preparePrint=preparePrint;
+ if(window.__hrOrgChartR18) window.__hrOrgChartR18.preparePrint=preparePrint;
+ if(window.__hrOrgChartR20) window.__hrOrgChartR20.preparePrint=preparePrint;
+ window.__hrOrgChartR21={decorateScreen,preparePrint,redrawScreen,version:'R21'};
+})();
+</script>
+
 </body></html>
