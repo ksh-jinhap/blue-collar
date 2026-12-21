@@ -9487,4 +9487,129 @@ addButtons();
   #hrOcR8Canvas .hr-oc-r8-free-group { font-size:16px !important; } /* 14 -> 16 */
 }
 </style>
+<style id="hrOrgChartR17PyramidStyle">
+/* R17 presentation only. Precision production division retains its existing screen/print. */
+@media screen {
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-tree{grid-template-columns:repeat(var(--r17-root-cols,1),minmax(0,1fr))!important;gap:13px!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-tree>.hr-oc-r11-node{padding:7px!important;background:#fff!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-node{background:#fff!important;border:1px solid #d5e2ef!important;border-radius:9px!important;box-shadow:none!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-node:has(> .hr-oc-r11-children){border-color:transparent!important;padding:7px 3px!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-node>.hr-oc-r11-title{width:min(100%,460px);max-width:460px;box-sizing:border-box;margin:2px auto 9px!important;justify-content:center!important;position:relative}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-title>b{min-width:0;text-align:center}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-title>span{margin-left:10px}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-local{width:100%;gap:5px!important;margin:0 auto!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-local>.hr-oc-r10-top-line{width:min(100%,245px);max-width:245px;margin:0 auto 8px!important;padding:4px!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-local>.hr-oc-r10-top-line .hr-oc-members{grid-template-columns:minmax(0,1fr)!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-children{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))!important;justify-content:center!important;gap:10px!important;align-items:start!important;padding:3px 0 0!important;margin:4px 0 0!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-children>.hr-oc-r11-node{width:100%!important;max-width:100%!important;box-sizing:border-box!important;min-width:0!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-children:has(> .hr-oc-r11-node:only-child){grid-template-columns:minmax(0,1fr)!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-local>.hr-oc-group:not(.hr-oc-r10-top-line){margin:2px auto 6px!important;max-width:100%;box-sizing:border-box}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-local>.hr-oc-group:has(.hr-oc-person:only-child){max-width:270px}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-local .hr-oc-members{grid-template-columns:repeat(auto-fill,minmax(min(165px,100%),1fr))!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-node[data-depth="0"]>.hr-oc-r11-title{background:#dceafd!important;font-size:17px!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-node[data-depth="1"]>.hr-oc-r11-title{background:#eaf2ff!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-node[data-depth="2"]>.hr-oc-r11-title{background:#f0f5fc!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-node[data-depth="3"]>.hr-oc-r11-title{background:#f3f6fa!important}
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-unassigned{margin-top:10px}
+}
+@media screen and (max-width:840px){#hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-tree{grid-template-columns:minmax(0,1fr)!important}}
+/* Printed layout: leader tiers form the top of the pyramid, work-line cards fill balanced columns. */
+.hr-oc-r17-board{box-sizing:border-box;width:100%;padding:6px 9px;background:#fff;color:#20364f;font-family:'Malgun Gothic','Apple SD Gothic Neo',Arial,sans-serif}
+.hr-oc-r17-title{display:flex;justify-content:space-between;align-items:end;gap:16px;border-bottom:2px solid #bed0e4;padding:2px 4px 9px;margin-bottom:9px}
+.hr-oc-r17-title strong{font-size:25px;line-height:1.12}.hr-oc-r17-title span{font-size:13px;color:#586d83;text-align:right}
+.hr-oc-r17-tiers{margin-bottom:9px;display:grid;gap:5px}
+.hr-oc-r17-tier{display:grid;grid-template-columns:84px 1fr;gap:6px;align-items:center}
+.hr-oc-r17-tier-heading{font-size:12px;color:#2a5177;font-weight:800;text-align:right}
+.hr-oc-r17-tier-members{display:flex;align-items:stretch;justify-content:center;gap:8px;flex-wrap:wrap}
+.hr-oc-r17-supervisor{box-sizing:border-box;border:1px solid #e0b35d;border-radius:4px;background:#fffdf7;padding:3px;min-width:0;width:235px}
+.hr-oc-r17-path{padding:2px 4px 3px;color:#4a6280;font-size:9.6px;line-height:1.18;overflow-wrap:anywhere}
+.hr-oc-r17-grid{display:grid;grid-template-columns:repeat(var(--r17-cols,4),minmax(0,1fr));gap:8px;align-items:start}
+.hr-oc-r17-column{min-width:0;display:grid;gap:7px;align-content:start}
+.hr-oc-r17-line{border:1px solid #c7d9ed;border-radius:5px;padding:4px 5px 5px;min-width:0;break-inside:avoid;background:#fff}
+.hr-oc-r17-line-head{display:flex;gap:8px;align-items:center;justify-content:space-between;background:#e9f1fc;padding:4px 6px;color:#23476b;font-size:12.8px;font-weight:800;border-radius:3px;line-height:1.24}
+.hr-oc-r17-line-head small{font-size:10px;color:#536d87;white-space:nowrap}
+.hr-oc-r17-breadcrumb{font-size:9.8px;color:#667b94;padding:2px 4px 4px;line-height:1.25;overflow-wrap:anywhere}
+.hr-oc-r17-people{display:grid;grid-template-columns:repeat(var(--r17-card-cols,2),minmax(0,1fr));gap:4px}
+.hr-oc-r17-line .hr-oc-r12-card,.hr-oc-r17-supervisor .hr-oc-r12-card{min-height:49px!important;height:auto!important;max-height:none!important;overflow:visible!important;padding:3px!important;align-items:flex-start}
+.hr-oc-r17-line .hr-oc-r12-card img,.hr-oc-r17-supervisor .hr-oc-r12-card img,.hr-oc-r17-line .no-photo,.hr-oc-r17-supervisor .no-photo{width:29px;height:40px;flex:0 0 29px}
+.hr-oc-r17-line .hr-oc-r12-card-info,.hr-oc-r17-supervisor .hr-oc-r12-card-info{font-size:9.6px;line-height:1.2;min-width:0}
+.hr-oc-r17-line .hr-oc-r12-card-info>div,.hr-oc-r17-supervisor .hr-oc-r12-card-info>div{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere!important}
+.hr-oc-r17-line .hr-oc-r12-card-info .detail{font-size:9.3px}
+@media print{body.hr-oc-printing #hrOcPrintSheet .hr-oc-r17-board{print-color-adjust:exact!important;-webkit-print-color-adjust:exact!important}}
+</style>
+<script id="hrOrgChartR17PyramidScript">
+/* R17: only presentation changes. Existing hierarchy / employee settings are read, never mutated. */
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart',$=id=>document.getElementById(id),s=x=>String(x??'').trim();
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const selection=()=>window.__hrOrgChart?.getSelected?.()||{};
+ const isPrecision=()=>/정밀.*(생산|부품)/.test(s(selection().department));
+ const unitKey=()=>[selection().corporation,selection().headquarters,selection().department].map(s).join('\u241f');
+ function decorate(){if(view!==PAGE)return;const board=$('hrOcBoard');if(!board)return;
+  board.classList.toggle('hr-oc-r17-pyramid',!isPrecision());
+  if(!isPrecision()){const roots=board.querySelectorAll('.hr-oc-r11-tree > .hr-oc-r11-node').length;
+   board.style.setProperty('--r17-root-cols',String(Math.min(3,Math.max(1,roots))));}
+ }
+ const oldRender=render;
+ render=function(){const result=oldRender.apply(this,arguments);if(view===PAGE)decorate();return result;};
+ const oldPrint=window.__hrOrgChartR12?.preparePrint||window.__hrOrgChartR10?.preparePrint;
+ function photoMap(){const m=new Map();for(const c of $('hrOcBoard')?.querySelectorAll('[data-oc-card]')||[]){const i=c.querySelector('.hr-oc-photo img');if(i?.src)m.set(s(c.dataset.ocCard),i.src);}return m;}
+ function personCard(e,images,unit,isLeader){const no=s(e.employee_no),src=images.get(no),fmt=window.__hrOrgChartR15?.format?.(e,unit)||{};
+  return `<div class="hr-oc-r12-card${isLeader?' leader':''}" data-r12-person="${esc(no)}">${src?`<img src="${esc(src)}" alt="">`:'<span class="no-photo">사진 없음</span>'}<div class="hr-oc-r12-card-info"><div class="name">${esc(e.name||'미등록')} <span class="no">${esc(no)}</span></div><div class="detail">${esc(fmt.line||s(e.position)||'미지정')}</div>${fmt.note?`<div class="detail">담당 업무: ${esc(fmt.note)}</div>`:''}</div></div>`;}
+ function grouping(tree){const leadersByLevel=new Map(),groups=[];const counted=new Set();
+  const addLeader=(n,depth,path)=>{if(!leadersByLevel.has(depth))leadersByLevel.set(depth,[]);leadersByLevel.get(depth).push({node:n,path});counted.add(s(n.leader.employee_no));};
+  function visit(n,depth,path){const next=[...path,s(n.name)];const leaf=!n.children?.length;
+   if(n.leader&&!leaf)addLeader(n,depth,next);
+   const people=[];if(leaf&&n.leader){people.push({e:n.leader,leader:true});counted.add(s(n.leader.employee_no));}
+   for(const e of n.direct||[]){if(counted.has(s(e.employee_no)))continue;counted.add(s(e.employee_no));people.push({e,leader:false});}
+   if(people.length)groups.push({name:s(n.name),path:next.slice(0,-1),people});
+   for(const c of n.children||[])visit(c,depth+1,next);
+  }
+  for(const root of tree.roots||[])visit(root,0,[]);
+  const missed=(tree.extra||[]).filter(e=>!counted.has(s(e.employee_no)));
+  if(missed.length)groups.push({name:'미배정 직원',path:[],people:missed.map(e=>({e,leader:false}))});
+  return {tiers:[...leadersByLevel].sort((a,b)=>a[0]-b[0]),groups,counted};
+ }
+ function lineHtml(g,imgs,unit,cardCols){const rows=g.people.map(p=>personCard(p.e,imgs,unit,p.leader)).join('');return `<section class="hr-oc-r17-line"><div class="hr-oc-r17-line-head"><span>${esc(g.name)}</span><small>${g.people.length}명</small></div>${g.path.length?`<div class="hr-oc-r17-breadcrumb">${esc(g.path.join(' / '))}</div>`:''}<div class="hr-oc-r17-people" style="--r17-card-cols:${cardCols}">${rows}</div></section>`;}
+ async function prepare(){if(view!==PAGE||!$('hrOcBoard'))return false;if(isPrecision())return oldPrint();
+  const tree=window.__hrOrgChartR11?.getTree?.();if(!tree)return oldPrint();
+  await window.__hrOrgChart?.getPhotoReady?.();
+  const unit=selection(),key=unitKey(),images=photoMap(),data=grouping(tree),total=(tree.roots||[]).reduce((sum,n)=>sum+(Number(n.count)||0),0)+(tree.extra||[]).length;
+  const head=window.__hrOrgChartR9?.current?.()||{},date=s(head.date).replace(/-/g,'. ')+(head.date?'.':'');
+  const cols=total>=50?4:total>=24?3:total>=11?2:1;
+  const cardCols=cols===1?Math.min(3,Math.max(1,total)):2;
+  const widths=cols===1?'width:min(100%,720px);margin:0 auto;':'';
+  const buckets=Array.from({length:cols},()=>({height:0,groups:[]}));
+  // Large unassigned or single-line teams are chunked for print only; assignments remain intact.
+  const printable=[];
+  for(const g of data.groups){
+   if(g.people.length>12){for(let start=0;start<g.people.length;start+=12){const part=g.people.slice(start,start+12);printable.push({...g,name:g.name+' ('+(start+1)+'-'+(start+part.length)+')',people:part});}}
+   else printable.push(g);
+  }
+  for(const g of printable){const estimate=34+Math.ceil(g.people.length/cardCols)*57+(g.path.length?14:0);
+   let index=0;for(let i=1;i<buckets.length;i++)if(buckets[i].height<buckets[index].height)index=i;
+   buckets[index].groups.push(g);buckets[index].height+=estimate+7;
+  }
+  const tiers=data.tiers.map(([depth,nodes])=>`<div class="hr-oc-r17-tier"><div class="hr-oc-r17-tier-heading">${depth===0?'총괄':depth===1?'조장':depth===2?'관리자':'책임자'}</div><div class="hr-oc-r17-tier-members">${nodes.map(({node,path})=>`<div class="hr-oc-r17-supervisor"><div class="hr-oc-r17-path">${esc(path.join(' / '))}</div>${personCard(node.leader,images,key,true)}</div>`).join('')}</div></div>`).join('');
+  const work=buckets.map(b=>`<div class="hr-oc-r17-column">${b.groups.map(g=>lineHtml(g,images,key,cardCols)).join('')}</div>`).join('');
+  $('hrOcPrintSheet')?.remove();const sheet=document.createElement('div');sheet.id='hrOcPrintSheet';sheet.setAttribute('aria-label','A3 가로 부서별 조직도');
+  const content=document.createElement('div');content.id='hrOcPrintContent';content.style.width='1540px';
+  content.innerHTML=`<div class="hr-oc-r17-board"><div class="hr-oc-r17-title"><strong>${esc(head.department||unit.department||'부서별 조직도')}</strong><span>${esc(head.company||unit.corporation)} · ${esc(unit.headquarters)} · ${total}명 · ${esc(date)}</span></div>${tiers?`<div class="hr-oc-r17-tiers">${tiers}</div>`:''}<div class="hr-oc-r17-grid" style="--r17-cols:${cols};${widths}">${work}</div></div>`;
+  sheet.append(content);document.body.append(sheet);
+  sheet.style.cssText='display:block;position:absolute;left:-10000px;top:0;visibility:hidden;width:400mm;height:277mm;overflow:hidden';
+  const targetW=400/25.4*96,targetH=277/25.4*96;
+  const naturalW=1540,naturalH=Math.max(1,content.scrollHeight);const scale=Math.min(targetW/naturalW,targetH/naturalH,1.14)*.988;
+  content.style.transform=`scale(${scale.toFixed(5)})`;content.style.left=Math.max(0,Math.round((targetW-naturalW*scale)/2))+'px';content.style.top=Math.max(0,Math.round((targetH-naturalH*scale)/2))+'px';
+  sheet.removeAttribute('style');document.body.classList.add('hr-oc-printing');
+  await Promise.allSettled([...content.querySelectorAll('img')].map(img=>img.decode?.()||Promise.resolve()));
+  const renderedStaff=new Set([...content.querySelectorAll('[data-r12-person]')].map(x=>x.dataset.r12Person));
+  window.__hrOcPrintMetrics={version:'R17',scale,layoutWidth:naturalW,layoutHeight:naturalH,printWidth:targetW,printHeight:targetH,employeeCards:content.querySelectorAll('[data-r12-person]').length,uniqueEmployees:renderedStaff.size,topLevelRoots:tree.roots.length,columns:cols,utilWidth:naturalW*scale/targetW,utilHeight:naturalH*scale/targetH};
+  return true;
+ }
+ if(window.__hrOrgChartR10)window.__hrOrgChartR10.preparePrint=prepare;
+ if(window.__hrOrgChartR11)window.__hrOrgChartR11.preparePrint=prepare;
+ window.__hrOrgChartR17={preparePrint:prepare,isPrecision,grouping};
+})();
+</script>
 </body></html>
