@@ -7641,7 +7641,7 @@ window.__hrSystemHealth={scan};
   const bar=document.createElement('div');bar.className='hr-oc-r8-toolbar';bar.innerHTML=`<button class="btn" type="button" id="hrOcR8Mode">${mode==='free'?L.auto:L.mode}</button><button class="btn" type="button" id="hrOcR10Unlock" ${mode==='free'&&!editingLayout?'':'hidden'}>배치 편집 시작</button><button class="btn primary" type="button" id="hrOcR8Save" ${mode!=='free'||!editingLayout||!dirty?'disabled':''}>${L.saveLayout}</button><button class="btn" type="button" id="hrOcR8Reset" ${mode!=='free'?'disabled':''}>${L.reset}</button><span class="hr-oc-r8-message" id="hrOcR8Status"></span>`;
   anchor.after(bar);
   const editor=document.createElement('section');editor.id='hrOcR8Editor';editor.className='hr-oc-r8-editor';editor.hidden=true;
-  editor.innerHTML=`<div class="hr-oc-r8-editor-top"><b>${L.editTitle}</b><button type="button" class="btn" id="hrOcR8Close">${L.close}</button></div><div id="hrOcR8Who" class="hr-oc-r8-editor-info"></div><div class="hr-oc-r8-editor-fields"><label>${L.task}<input id="hrOcR8Task" maxlength="80"></label><label>${L.rank}<input id="hrOcR8Rank" maxlength="45"></label><label>${L.role}<input id="hrOcR8Role" maxlength="45"></label><label>${L.note}<select id="hrOcR8Note"><option value="">\ubbf8\uc9c0\uc815</option><option value="\ud604\uc7a5 \ucd1d\uad04">\ud604\uc7a5 \ucd1d\uad04</option><option value="\uc870\uc7a5">\uc870\uc7a5</option><option value="\uad00\ub9ac\uc790">\uad00\ub9ac\uc790</option></select></label></div><p class="hr-oc-r8-editor-info">${L.help}</p><div class="hr-oc-r8-editor-actions"><button type="button" id="hrOcR8SaveEdit" class="btn primary">${L.save}</button><button type="button" id="hrOcR8Cancel" class="btn">${L.close}</button></div>`;
+  editor.innerHTML=`<div class="hr-oc-r8-editor-top"><b>${L.editTitle}</b><button type="button" class="btn" id="hrOcR8Close">${L.close}</button></div><div id="hrOcR8Who" class="hr-oc-r8-editor-info"></div><div class="hr-oc-r8-editor-fields"><input id="hrOcR8Task" type="hidden" maxlength="80"><label>${L.rank}<input id="hrOcR8Rank" maxlength="45"></label><label>${L.role}<input id="hrOcR8Role" maxlength="45"></label><label>${L.note}<select id="hrOcR8Note"><option value="">\ubbf8\uc9c0\uc815</option><option value="\ud604\uc7a5 \ucd1d\uad04">\ud604\uc7a5 \ucd1d\uad04</option><option value="\uc870\uc7a5">\uc870\uc7a5</option><option value="\uad00\ub9ac\uc790">\uad00\ub9ac\uc790</option></select></label></div><p class="hr-oc-r8-editor-info">${L.help}</p><div class="hr-oc-r8-editor-actions"><button type="button" id="hrOcR8SaveEdit" class="btn primary">${L.save}</button><button type="button" id="hrOcR8Cancel" class="btn">${L.close}</button></div>`;
   bar.after(editor);status();
  }
  function computeDefaults(groups){const cols=1,gap=14,pad=13;
@@ -7689,7 +7689,7 @@ window.__hrSystemHealth={scan};
  function showEditor(no){const e=employee(no),ed=$('hrOcR8Editor');if(!e||!ed)return;editing=no;noteEdited=false;const ov=override(no);
   $('hrOcR8Who').textContent=[str(e.employee_no),str(e.name),L.help].join(' / ');
   $('hrOcR8Task').value=str(window.__hrOrgChart?.getWork?.(e));$('hrOcR8Rank').value=str(ov?.rank||masterRank(e));$('hrOcR8Role').value=str(ov?.role||masterRole(e));$('hrOcR8Note').value=['\ud604\uc7a5 \ucd1d\uad04','\uc870\uc7a5','\uad00\ub9ac\uc790'].includes(str(ov?.note))?str(ov.note):'';
-  ed.hidden=false;ed.scrollIntoView({behavior:'smooth',block:'nearest'});$('hrOcR8Task').focus();
+  ed.hidden=false;ed.scrollIntoView({behavior:'smooth',block:'nearest'});$('hrOcR8Rank').focus();
  }
  function hideEditor(){editing='';const ed=$('hrOcR8Editor');if(ed)ed.hidden=true;}
  function storePositions(){db.settings??={};db.settings.orgChartLayoutsV1??={};db.settings.orgChartLayoutsV1[key]={v:2,mode:'free',positions:copy(pos),groups:copy(heads),height:Math.ceil(height)};observedLayout=JSON.stringify(db.settings.orgChartLayoutsV1[key]);dirty=false;editingLayout=false;}
@@ -9222,9 +9222,16 @@ addButtons();
  function imagesFromScreen(){const m=new Map();for(const c of $('hrOcBoard')?.querySelectorAll('[data-oc-card]')||[]){const img=c.querySelector('.hr-oc-photo img');if(img?.src)m.set(s(c.dataset.ocCard),img.src);}return m;}
  function overrides(e,unitKey){const o=db.settings?.orgChartDisplayOverridesV1?.[s(e.employee_no)];return o?.unitKey===unitKey?o:null;}
  function displayRank(e,unitKey){return s(overrides(e,unitKey)?.rank)||s(e.grade)||'미지정';}
+ function displayRole(e,unitKey){return s(overrides(e,unitKey)?.role)||s(e.field_leader_role)||s(e.position)||'팀원';}
  function displayNote(e,unitKey){const v=s(overrides(e,unitKey)?.note);return v&&v!=='\ubbf8\uc9c0\uc815'?v:'';}
  function displayTask(e){return s(window.__hrOrgChart?.getWork?.(e))||'미지정';}
- function card(e,images,unitKey,duty,isLeader){const no=s(e.employee_no),src=images.get(no);return `<div class="hr-oc-r12-card${isLeader?' leader':''}" data-r12-person="${esc(no)}">${src?`<img src="${esc(src)}" alt="">`:'<span class="no-photo">사진 없음</span>'}<div class="hr-oc-r12-card-info"><div class="name">${esc(e.name||'미등록')} <span class="no">${esc(no)}</span></div><div class="detail">직급 ${esc(displayRank(e,unitKey))} · ${esc(duty)}</div><div class="work">${esc(displayTask(e))}</div>${displayNote(e,unitKey)?`<div class="detail">${esc(displayNote(e,unitKey))}</div>`:''}</div></div>`;}
+ function card(e,images,unitKey,duty,isLeader){
+  const no=s(e.employee_no),src=images.get(no),rank=displayRank(e,unitKey),role=displayRole(e,unitKey),note=displayNote(e,unitKey);
+  // Only the print label is overridden; the employee's original rank/role is intact.
+  const managerOnly=role==='팀원'&&note==='관리자';
+  const line=managerOnly?'관리자':rank+' · '+role;
+  return `<div class="hr-oc-r12-card${isLeader?' leader':''}" data-r12-person="${esc(no)}">${src?`<img src="${esc(src)}" alt="">`:'<span class="no-photo">사진 없음</span>'}<div class="hr-oc-r12-card-info"><div class="name">${esc(e.name||'미등록')} <span class="no">${esc(no)}</span></div><div class="detail">${esc(line)}</div>${note&&!managerOnly?`<div class="detail">담당 업무: ${esc(note)}</div>`:''}</div></div>`;
+ }
  function people(items,images,unitKey,duty,isLeader){if(!items?.length)return '';return `${duty==='담당자'?'':`<div class="hr-oc-r12-label">${esc(duty)}</div>`}<div class="hr-oc-r12-members">${items.map(e=>card(e,images,unitKey,duty,isLeader)).join('')}</div>`;}
  function node(n,depth,images,unitKey){const duty=depthTitle(depth,true);return `<section class="hr-oc-r12-node" data-depth="${Math.min(depth,6)}"><header><span>${esc(n.name)}</span><small>${Number(n.count)||0}명</small></header>${n.leader?people([n.leader],images,unitKey,duty,true):''}${n.direct?.length?people(n.direct,images,unitKey,'담당자',false):''}${n.children?.length?`<div class="hr-oc-r12-children">${n.children.map(ch=>node(ch,depth+1,images,unitKey)).join('')}</div>`:''}</section>`;}
  function metrics(content,targetW,targetH,naturalW){const naturalH=Math.max(1,content.scrollHeight);const scale=Math.min(targetW/naturalW,targetH/naturalH,1.12)*.989;const x=Math.max(0,Math.round((targetW-naturalW*scale)/2));const y=Math.max(0,Math.round((targetH-naturalH*scale)/2));return {naturalW,naturalH,scale,x,y,utilWidth:naturalW*scale/targetW,utilHeight:naturalH*scale/targetH};}
@@ -9337,4 +9344,21 @@ addButtons();
  window.__hrOrgChartR13={version:'R13',noteOptions:['\ubbf8\uc9c0\uc815','\ud604\uc7a5 \ucd1d\uad04','\uc870\uc7a5','\uad00\ub9ac\uc790']};
 })();
 </script>
+
+<style id="hrOrgChartR14DisplayAndPrintStyle">
+/* R14 scope: only the department chart. Preserve stored task names for hierarchy migration. */
+#hrOcBoard .hr-oc-person-task{display:none!important}
+#hrOcPage #hrOcR8Task{display:none!important}
+/* All four lines of printed identity / label must be visible without ellipsis. */
+.hr-oc-r12-card{height:auto!important;max-height:none!important;min-height:49px!important;overflow:visible!important;align-items:flex-start!important}
+.hr-oc-r12-card-info{min-width:0!important;white-space:normal!important;overflow:visible!important;line-height:1.19!important}
+.hr-oc-r12-card-info>div{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere!important;word-break:normal!important}
+.hr-oc-r12-card-info .name{display:flex!important;flex-wrap:wrap!important;align-items:baseline!important;gap:1px 4px!important;line-height:1.22!important}
+.hr-oc-r12-card-info .no{white-space:nowrap!important}
+.hr-oc-r12-card-info .detail{line-height:1.22!important}
+@media print{
+ body.hr-oc-printing #hrOcPrintSheet .hr-oc-r12-card{height:auto!important;overflow:visible!important;break-inside:avoid!important}
+ body.hr-oc-printing #hrOcPrintSheet .hr-oc-r12-card-info>div{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+}
+</style>
 </body></html>
