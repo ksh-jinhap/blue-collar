@@ -10155,4 +10155,153 @@ addButtons();
 })();
 </script>
 
+
+<style id="hrOrgChartR22Style">
+/* R22: remove outer frame borders around organization blocks across all departments */
+@media screen {
+ #hrOcBoard .hr-oc-r11-node,
+ #hrOcBoard.hr-oc-r17-pyramid .hr-oc-r11-node,
+ #hrOcBoard.hr-oc-r18-branches .hr-oc-r11-children>.hr-oc-r11-node,
+ #hrOcBoard.hr-oc-r20-active .hr-oc-r11-children.hr-oc-r20-spread>.hr-oc-r11-node,
+ #hrOcBoard .hr-oc-r20-auxiliary,
+ #hrOcBoard .hr-oc-r20-main-tree>.hr-oc-r11-node,
+ #hrOcBoard .hr-oc-r20-aside .hr-oc-r11-node {
+   border:0!important;
+   box-shadow:none!important;
+   background:transparent!important;
+   outline:none!important;
+ }
+ #hrOcBoard .hr-oc-r11-node{padding:4px 2px!important;border-radius:0!important}
+ #hrOcBoard .hr-oc-r11-local,
+ #hrOcBoard .hr-oc-r11-people,
+ #hrOcBoard .hr-oc-r11-children{position:relative;z-index:2}
+ #hrOcBoard .hr-oc-r11-title{position:relative;z-index:3;margin-bottom:8px!important}
+ #hrOcBoard .hr-oc-r20-auxiliary>.hr-oc-r11-title{background:#f2f5fa!important}
+}
+#hrOcPrintSheet .hr-oc-r18-node,
+#hrOcPrintSheet .hr-oc-r20-auxiliary,
+#hrOcPrintSheet .hr-oc-r20-child-wrap,
+#hrOcPrintSheet .hr-oc-r20-print-side .hr-oc-r18-node,
+#hrOcPrintSheet .hr-oc-r20-print-main>.hr-oc-r18-node{
+  border:0!important;
+  box-shadow:none!important;
+  background:transparent!important;
+  outline:none!important;
+}
+#hrOcPrintSheet .hr-oc-r18-node{padding:3px 2px!important;border-radius:0!important}
+#hrOcPrintSheet .hr-oc-r18-heading{margin-bottom:7px!important}
+#hrOcPrintSheet .hr-oc-r18-leader,
+#hrOcPrintSheet .hr-oc-r18-people,
+#hrOcPrintSheet .hr-oc-r18-children{position:relative;z-index:2}
+</style>
+<script id="hrOrgChartR22Script">
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart';
+ function decorate(){
+   if(typeof view==='undefined'||view!==PAGE) return;
+   const board=document.getElementById('hrOcBoard');
+   if(board) board.classList.add('hr-oc-r22-open');
+ }
+ const prevRender=render;
+ render=function(){ const result=prevRender.apply(this,arguments); decorate(); return result; };
+ const prevPrint=(window.__hrOrgChartR21&&window.__hrOrgChartR21.preparePrint) || (window.__hrOrgChartR20&&window.__hrOrgChartR20.preparePrint) || (window.__hrOrgChartR18&&window.__hrOrgChartR18.preparePrint) || (window.__hrOrgChartR10&&window.__hrOrgChartR10.preparePrint);
+ async function preparePrint(){ const ok=typeof prevPrint==='function' ? await prevPrint.apply(this,arguments) : false; decorate(); return ok; }
+ if(window.__hrOrgChartR10) window.__hrOrgChartR10.preparePrint=preparePrint;
+ if(window.__hrOrgChartR11) window.__hrOrgChartR11.preparePrint=preparePrint;
+ if(window.__hrOrgChartR18) window.__hrOrgChartR18.preparePrint=preparePrint;
+ if(window.__hrOrgChartR20) window.__hrOrgChartR20.preparePrint=preparePrint;
+ if(window.__hrOrgChartR21) window.__hrOrgChartR21.preparePrint=preparePrint;
+ window.__hrOrgChartR22={decorate,preparePrint,version:'R22'};
+})();
+</script>
+
+
+<style id="hrOrgChartR23Style">
+/* R23: spacing / rhythm / heading balance refinements after outer-frame removal */
+@media screen {
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-tree{gap:18px!important;align-items:start!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-node{padding:2px 0 10px!important;margin:0!important;min-width:0}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-title{
+   width:min(100%,100%)!important;
+   box-sizing:border-box!important;
+   margin:0 auto 8px!important;
+   padding:7px 12px!important;
+   min-height:34px!important;
+   border:1px solid #cad8e7!important;
+   border-radius:9px!important;
+   background:#eef4fc!important;
+   box-shadow:none!important;
+ }
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-node[data-depth="0"]>.hr-oc-r11-title{background:#dfeafb!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-node[data-depth="1"]>.hr-oc-r11-title{background:#eaf2fd!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-node[data-depth="2"]>.hr-oc-r11-title{background:#f1f6fb!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-title b{font-size:14px!important;line-height:1.25!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-title span{font-size:12px!important;line-height:1.2!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-local{gap:7px!important;margin:0 auto!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-local>.hr-oc-group{
+   padding:8px!important;
+   border:1px solid #d7e2ee!important;
+   border-radius:10px!important;
+   background:#fbfdff!important;
+   box-shadow:none!important;
+ }
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-local>.hr-oc-r10-top-line{padding:7px!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-local .hr-oc-group-title{
+   padding:5px 8px!important;
+   margin-bottom:6px!important;
+   border-radius:8px!important;
+   background:#f2f6fb!important;
+   border:1px solid #d6e0ea!important;
+   font-size:12px!important;
+ }
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-local .hr-oc-members{gap:7px!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-local .hr-oc-person{min-height:100px!important;border-radius:8px!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-local .hr-oc-r10-card-main{padding:6px!important;gap:7px!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-local .hr-oc-photo{border-radius:4px!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r11-children{padding-top:24px!important;margin-top:10px!important;gap:14px!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r20-aside{padding-left:16px!important;gap:12px!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r20-aside-title{padding-top:2px!important}
+ #hrOcBoard.hr-oc-r23-tuned .hr-oc-r20-note{padding-bottom:2px!important}
+}
+#hrOcPrintSheet .hr-oc-r18-board{padding:8px 8px 10px!important}
+#hrOcPrintSheet .hr-oc-r18-node{padding:2px 0 8px!important;margin:0!important;min-width:0}
+#hrOcPrintSheet .hr-oc-r18-heading{
+  margin:0 0 6px!important;
+  padding:5px 8px!important;
+  min-height:23px!important;
+  border:1px solid #cad7e5!important;
+  border-radius:7px!important;
+  box-shadow:none!important;
+}
+#hrOcPrintSheet .hr-oc-r18-leader,
+#hrOcPrintSheet .hr-oc-r18-people{gap:5px!important}
+#hrOcPrintSheet .hr-oc-r18-card{border-radius:4px!important;box-shadow:none!important}
+#hrOcPrintSheet .hr-oc-r18-card-info{line-height:1.2!important}
+#hrOcPrintSheet .hr-oc-r18-label{margin:3px 0 4px!important}
+#hrOcPrintSheet .hr-oc-r18-children{padding-top:19px!important;margin-top:8px!important;gap:8px!important}
+</style>
+<script id="hrOrgChartR23Script">
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart';
+ function decorate(){
+   if(typeof view==='undefined' || view!==PAGE) return;
+   const board=document.getElementById('hrOcBoard');
+   if(board) board.classList.add('hr-oc-r23-tuned');
+ }
+ const prevRender=render;
+ render=function(){ const result=prevRender.apply(this,arguments); decorate(); return result; };
+ const prevPrint=(window.__hrOrgChartR22&&window.__hrOrgChartR22.preparePrint) || (window.__hrOrgChartR21&&window.__hrOrgChartR21.preparePrint) || (window.__hrOrgChartR20&&window.__hrOrgChartR20.preparePrint) || (window.__hrOrgChartR18&&window.__hrOrgChartR18.preparePrint) || (window.__hrOrgChartR10&&window.__hrOrgChartR10.preparePrint);
+ async function preparePrint(){ const ok=typeof prevPrint==='function' ? await prevPrint.apply(this,arguments) : false; decorate(); return ok; }
+ if(window.__hrOrgChartR10) window.__hrOrgChartR10.preparePrint=preparePrint;
+ if(window.__hrOrgChartR11) window.__hrOrgChartR11.preparePrint=preparePrint;
+ if(window.__hrOrgChartR18) window.__hrOrgChartR18.preparePrint=preparePrint;
+ if(window.__hrOrgChartR20) window.__hrOrgChartR20.preparePrint=preparePrint;
+ if(window.__hrOrgChartR21) window.__hrOrgChartR21.preparePrint=preparePrint;
+ if(window.__hrOrgChartR22) window.__hrOrgChartR22.preparePrint=preparePrint;
+ window.__hrOrgChartR23={decorate,preparePrint,version:'R23'};
+})();
+</script>
+
 </body></html>
