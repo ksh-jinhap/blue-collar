@@ -9544,7 +9544,7 @@ addButtons();
  const PAGE='departmentOrgChart',$=id=>document.getElementById(id),s=x=>String(x??'').trim();
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const selection=()=>window.__hrOrgChart?.getSelected?.()||{};
- const isPrecision=()=>/정밀.*(생산|부품)/.test(s(selection().department));
+ const isPrecision=()=>s(selection().department)!=='정밀생산팀'&&/정밀.*(생산|부품)/.test(s(selection().department));
  const unitKey=()=>[selection().corporation,selection().headquarters,selection().department].map(s).join('\u241f');
  function decorate(){if(view!==PAGE)return;const board=$('hrOcBoard');if(!board)return;
   board.classList.toggle('hr-oc-r17-pyramid',!isPrecision());
@@ -9674,7 +9674,7 @@ addButtons();
  const PAGE='departmentOrgChart',$=id=>document.getElementById(id),s=x=>String(x??'').trim();
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const selection=()=>window.__hrOrgChart?.getSelected?.()||{};
- const isPrecision=()=>window.__hrOrgChartR17?.isPrecision?.()||/정밀.*(생산|부품)/.test(s(selection().department));
+ const isPrecision=()=>s(selection().department)!=='정밀생산팀'&&(window.__hrOrgChartR17?.isPrecision?.()||/정밀.*(생산|부품)/.test(s(selection().department)));
  const key=()=>[selection().corporation,selection().headquarters,selection().department].map(s).join('\u241f');
  const oldPrepare=window.__hrOrgChartR17?.preparePrint||window.__hrOrgChartR12?.preparePrint;
  function decorate(){if(view!==PAGE)return;const board=$('hrOcBoard');if(board)board.classList.toggle('hr-oc-r18-branches',!isPrecision());}
@@ -9849,7 +9849,7 @@ addButtons();
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const selected=()=>window.__hrOrgChart?.getSelected?.()||{};
  const unitKey=()=>[selected().corporation,selected().headquarters,selected().department].map(s).join('\u241f');
- const isPrecision=()=>window.__hrOrgChartR18?.isPrecision?.()||/정밀.*(생산|부품)/.test(s(selected().department));
+ const isPrecision=()=>s(selected().department)!=='정밀생산팀'&&(window.__hrOrgChartR18?.isPrecision?.()||/정밀.*(생산|부품)/.test(s(selected().department)));
  const originalPrint=window.__hrOrgChartR10?.preparePrint;
  const mainPattern=/^(?:[A-Za-z0-9]{1,4}|제?\d{1,3})(?:조|라인)$/u;
  const koMainPattern=/^[가-힣]{1,5}\s*[ABCabc123]\s*(?:조|라인)$/u;
@@ -10060,7 +10060,7 @@ addButtons();
  const $=id=>document.getElementById(id);
  const s=x=>String(x??'').trim();
  const selected=()=>window.__hrOrgChart?.getSelected?.()||{};
- const isPrecision=()=>window.__hrOrgChartR18?.isPrecision?.()||/정밀.*(생산|부품)/.test(s(selected().department));
+ const isPrecision=()=>s(selected().department)!=='정밀생산팀'&&(window.__hrOrgChartR18?.isPrecision?.()||/정밀.*(생산|부품)/.test(s(selected().department)));
  const prevPrint=window.__hrOrgChartR20?.preparePrint||window.__hrOrgChartR18?.preparePrint||window.__hrOrgChartR10?.preparePrint;
  function direct(el,selector){try{return el?.querySelector(':scope > '+selector)||null;}catch(_){return null;}}
  function pos(rect,ref,scrollX=0,scrollY=0){return {left:rect.left-ref.left+scrollX,right:rect.right-ref.left+scrollX,top:rect.top-ref.top+scrollY,bottom:rect.bottom-ref.top+scrollY,x:(rect.left+rect.right)/2-ref.left+scrollX,y:(rect.top+rect.bottom)/2-ref.top+scrollY};}
@@ -10301,6 +10301,131 @@ addButtons();
  if(window.__hrOrgChartR21) window.__hrOrgChartR21.preparePrint=preparePrint;
  if(window.__hrOrgChartR22) window.__hrOrgChartR22.preparePrint=preparePrint;
  window.__hrOrgChartR23={decorate,preparePrint,version:'R23'};
+})();
+</script>
+
+
+<style id="hrOrgChartR24PrecisionStyle">
+/* R24: use the R23 unified open hierarchy appearance for precision production.
+   Rendering-only. Keep existing employee and hierarchy settings unmodified. */
+@media screen {
+  #hrOcBoard.hr-oc-r24-precision .hr-oc-r11-tree {align-items:start!important}
+  #hrOcBoard.hr-oc-r24-precision .hr-oc-r11-node {
+    border:0!important;outline:0!important;box-shadow:none!important;
+    background:transparent!important;
+  }
+  #hrOcBoard.hr-oc-r24-precision .hr-oc-r11-children>.hr-oc-r11-node{
+    border:0!important;outline:0!important;background:transparent!important;
+  }
+  #hrOcBoard.hr-oc-r24-precision .hr-oc-r11-children::before,
+  #hrOcBoard.hr-oc-r24-precision .hr-oc-r11-children>.hr-oc-r11-node::before{
+    display:none!important;content:none!important;
+  }
+  #hrOcBoard.hr-oc-r24-precision .hr-oc-r11-node>.hr-oc-r11-title {
+    max-width:none!important;width:100%!important;
+  }
+  #hrOcBoard.hr-oc-r24-precision .hr-oc-r11-local .hr-oc-person.hr-oc-r19-role-holder {
+    border:2px solid #d9a52c!important;
+  }
+}
+#hrOcPrintSheet.hr-oc-r24-precision-print .hr-oc-r18-node,
+#hrOcPrintSheet.hr-oc-r24-precision-print .hr-oc-r20-child-wrap{
+  border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;
+}
+#hrOcPrintSheet.hr-oc-r24-precision-print .hr-oc-r18-card.hr-oc-r19-role-holder{
+  border:2px solid #d9a52c!important;
+}
+#hrOcPrintSheet.hr-oc-r24-precision-print .hr-oc-r24-print-lines{
+  display:block!important;position:absolute;left:0;top:0;
+  overflow:visible;pointer-events:none;z-index:6;
+}
+#hrOcPrintSheet.hr-oc-r24-precision-print .hr-oc-r24-print-lines path{
+  fill:none;stroke:#a0b7d1;stroke-width:1.45;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+</style>
+<script id="hrOrgChartR24PrecisionScript">
+/* R24 only labels the precision department for scoped display rules and print QA.
+   Existing R17-R23 renderers now use the shared path for this department. */
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart';
+ const s=v=>String(v??'').trim();
+ const isTarget=()=>s(window.__hrOrgChart?.getSelected?.()?.department)==='정밀생산팀';
+ const priorRender=render;
+ render=function(){
+   const result=priorRender.apply(this,arguments);
+   if(view===PAGE){
+     const board=document.getElementById('hrOcBoard');
+     if(board)board.classList.toggle('hr-oc-r24-precision',isTarget());
+   }
+   return result;
+ };
+ const priorPrepare=window.__hrOrgChartR10?.preparePrint;
+ function drawPrintLines(board){
+   if(!board)return;
+   board.querySelector(':scope > .hr-oc-r20-line-overlay')?.remove();
+   board.querySelector(':scope > .hr-oc-r21-line-overlay')?.remove();
+   board.querySelector(':scope > .hr-oc-r24-print-lines')?.remove();
+   const br=board.getBoundingClientRect();
+   const scale=br.width/Math.max(1,board.offsetWidth)||1;
+   const w=Math.max(board.scrollWidth,board.clientWidth),h=Math.max(board.scrollHeight,board.clientHeight);
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   svg.classList.add('hr-oc-r24-print-lines');
+   svg.setAttribute('width',String(w));svg.setAttribute('height',String(h));
+   svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('aria-hidden','true');
+   const rect=el=>{const r=el.getBoundingClientRect();return {
+     left:(r.left-br.left)/scale,top:(r.top-br.top)/scale,
+     right:(r.right-br.left)/scale,bottom:(r.bottom-br.top)/scale,
+     x:((r.left+r.right)/2-br.left)/scale,
+     midY:((r.top+r.bottom)/2-br.top)/scale
+   };};
+   const direct=(el,css)=>el?.querySelector(':scope > '+css)||null;
+   function addPath(d){const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);svg.appendChild(p);}
+   for(const parent of board.querySelectorAll('.hr-oc-r18-node')){
+     const ch=direct(parent,'.hr-oc-r18-children');if(!ch)continue;
+     const nodes=[...ch.children].map(el=>el.matches('.hr-oc-r18-node')?el:direct(el,'.hr-oc-r18-node')).filter(Boolean);
+     if(!nodes.length)continue;
+     const start=direct(parent,'.hr-oc-r18-leader')||direct(parent,'.hr-oc-r18-people')||direct(parent,'.hr-oc-r18-heading');
+     const heads=nodes.map(el=>direct(el,'.hr-oc-r18-heading')).filter(Boolean);
+     if(!start||heads.length!==nodes.length)continue;
+     const a=rect(start),targets=heads.map(rect);
+     const minY=Math.min(...targets.map(t=>t.top)),maxY=Math.max(...targets.map(t=>t.top));
+     if(minY-a.bottom<8)continue;
+     const bus=Math.max(a.bottom+5,Math.min(minY-5,(a.bottom+minY)/2));
+     if(maxY-minY<13){
+       addPath(`M ${a.x.toFixed(1)} ${a.bottom.toFixed(1)} V ${bus.toFixed(1)}`);
+       if(targets.length>1)addPath(`M ${Math.min(...targets.map(t=>t.x)).toFixed(1)} ${bus.toFixed(1)} H ${Math.max(...targets.map(t=>t.x)).toFixed(1)}`);
+       for(const t of targets)addPath(`M ${t.x.toFixed(1)} ${bus.toFixed(1)} V ${t.top.toFixed(1)}`);
+     }else{
+       const spineX=Math.max(3,Math.min(...targets.map(t=>t.left))-8);
+       const lastY=Math.max(...targets.map(t=>t.midY));
+       addPath(`M ${a.x.toFixed(1)} ${a.bottom.toFixed(1)} V ${bus.toFixed(1)} H ${spineX.toFixed(1)} V ${lastY.toFixed(1)}`);
+       for(const t of targets)addPath(`M ${spineX.toFixed(1)} ${t.midY.toFixed(1)} H ${t.left.toFixed(1)}`);
+     }
+   }
+   board.style.position='relative';board.appendChild(svg);
+ }
+ async function preparePrint(){
+   const result=typeof priorPrepare==='function'?await priorPrepare.apply(this,arguments):false;
+   const sheet=document.getElementById('hrOcPrintSheet');
+   if(result&&sheet&&isTarget()){
+     sheet.classList.add('hr-oc-r24-precision-print');
+     const oldStyle=sheet.getAttribute('style');
+     sheet.style.cssText='display:block;position:absolute;left:-10000px;top:0;visibility:hidden;width:400mm;height:277mm;overflow:hidden';
+     try{drawPrintLines(sheet.querySelector('.hr-oc-r18-board'));}
+     finally{if(oldStyle===null)sheet.removeAttribute('style');else sheet.setAttribute('style',oldStyle);}
+   }
+   return result;
+ }
+ if(window.__hrOrgChartR10)window.__hrOrgChartR10.preparePrint=preparePrint;
+ if(window.__hrOrgChartR11)window.__hrOrgChartR11.preparePrint=preparePrint;
+ if(window.__hrOrgChartR18)window.__hrOrgChartR18.preparePrint=preparePrint;
+ if(window.__hrOrgChartR20)window.__hrOrgChartR20.preparePrint=preparePrint;
+ if(window.__hrOrgChartR21)window.__hrOrgChartR21.preparePrint=preparePrint;
+ if(window.__hrOrgChartR22)window.__hrOrgChartR22.preparePrint=preparePrint;
+ if(window.__hrOrgChartR23)window.__hrOrgChartR23.preparePrint=preparePrint;
+ window.__hrOrgChartR24={isTarget,preparePrint,version:'R24'};
 })();
 </script>
 
