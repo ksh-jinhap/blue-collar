@@ -7620,7 +7620,7 @@ window.__hrSystemHealth={scan};
  const override=no=>{const v=db.settings?.orgChartDisplayOverridesV1?.[no];return v&&v.unitKey===key?v:null;};
  const savedLayout=()=>db.settings?.orgChartLayoutsV1?.[key];
  const ready=()=>Boolean(window.__hrCloudConnected?.()&&(!window.__hrMonthCloud?.ready||window.__hrMonthCloud.ready()));
- let key='',mode='auto',dirty=false,pos={},heads={},height=300,editing='',dragging=null,observedLayout='null',editingLayout=false;
+ let key='',mode='auto',dirty=false,pos={},heads={},height=300,editing='',dragging=null,observedLayout='null',editingLayout=false,noteEdited=false;
  const copy=x=>JSON.parse(JSON.stringify(x||{}));
  const layoutFresh=()=>JSON.stringify(savedLayout()??null)===observedLayout;
  function restore(){const data=savedLayout();observedLayout=JSON.stringify(data??null);mode=data&&data.mode==='free'?'free':'auto';pos=copy(data?.positions);heads=copy(data?.groups);height=Number.isFinite(data?.height)?Math.max(300,Math.min(18000,data.height)):300;dirty=false;editing='';editingLayout=false;}
@@ -7631,7 +7631,7 @@ window.__hrSystemHealth={scan};
   const ov=override(no);
   card.querySelector('.hr-oc-person-rank').textContent='\uc9c1\uae09 '+str(ov?.rank||masterRank(e));
   card.querySelector('.hr-oc-person-role').textContent='\uc9c1\ucc45 '+str(ov?.role||masterRole(e));
-  const note=str(ov?.note||'');const noteTarget=card.querySelector('.hr-oc-r8-note');if(noteTarget)noteTarget.textContent='담당 업무: '+(note||'미지정');else if(note){const el=document.createElement('div');el.className='hr-oc-r8-note';el.textContent='담당 업무: '+note;(card.querySelector('.hr-oc-r10-card-text')||card).append(el);}
+  const note=str(ov?.note||'');const noteTarget=card.querySelector('.hr-oc-r8-note');if(noteTarget){if(note&&note!=='\ubbf8\uc9c0\uc815'){noteTarget.textContent='\ub2f4\ub2f9 \uc5c5\ubb34: '+note;noteTarget.hidden=false;}else{noteTarget.textContent='';noteTarget.hidden=true;}}else if(note&&note!=='\ubbf8\uc9c0\uc815'){const el=document.createElement('div');el.className='hr-oc-r8-note';el.textContent='담당 업무: '+note;(card.querySelector('.hr-oc-r10-card-text')||card).append(el);}
   const control=document.createElement('div');control.className='hr-oc-r8-card-controls';
   control.innerHTML=`<button type="button" class="hr-oc-r8-card-edit" data-oc-edit="${esc(no)}">${L.edit}</button><button type="button" class="hr-oc-r8-move-handle" data-oc-handle="1" title="${L.drag}" aria-label="${L.drag} ${esc(no)}">${L.drag}</button>`;
   card.append(control);
@@ -7641,7 +7641,7 @@ window.__hrSystemHealth={scan};
   const bar=document.createElement('div');bar.className='hr-oc-r8-toolbar';bar.innerHTML=`<button class="btn" type="button" id="hrOcR8Mode">${mode==='free'?L.auto:L.mode}</button><button class="btn" type="button" id="hrOcR10Unlock" ${mode==='free'&&!editingLayout?'':'hidden'}>배치 편집 시작</button><button class="btn primary" type="button" id="hrOcR8Save" ${mode!=='free'||!editingLayout||!dirty?'disabled':''}>${L.saveLayout}</button><button class="btn" type="button" id="hrOcR8Reset" ${mode!=='free'?'disabled':''}>${L.reset}</button><span class="hr-oc-r8-message" id="hrOcR8Status"></span>`;
   anchor.after(bar);
   const editor=document.createElement('section');editor.id='hrOcR8Editor';editor.className='hr-oc-r8-editor';editor.hidden=true;
-  editor.innerHTML=`<div class="hr-oc-r8-editor-top"><b>${L.editTitle}</b><button type="button" class="btn" id="hrOcR8Close">${L.close}</button></div><div id="hrOcR8Who" class="hr-oc-r8-editor-info"></div><div class="hr-oc-r8-editor-fields"><label>${L.task}<input id="hrOcR8Task" maxlength="80"></label><label>${L.rank}<input id="hrOcR8Rank" maxlength="45"></label><label>${L.role}<input id="hrOcR8Role" maxlength="45"></label><label>${L.note}<input id="hrOcR8Note" maxlength="120"></label></div><p class="hr-oc-r8-editor-info">${L.help}</p><div class="hr-oc-r8-editor-actions"><button type="button" id="hrOcR8SaveEdit" class="btn primary">${L.save}</button><button type="button" id="hrOcR8Cancel" class="btn">${L.close}</button></div>`;
+  editor.innerHTML=`<div class="hr-oc-r8-editor-top"><b>${L.editTitle}</b><button type="button" class="btn" id="hrOcR8Close">${L.close}</button></div><div id="hrOcR8Who" class="hr-oc-r8-editor-info"></div><div class="hr-oc-r8-editor-fields"><label>${L.task}<input id="hrOcR8Task" maxlength="80"></label><label>${L.rank}<input id="hrOcR8Rank" maxlength="45"></label><label>${L.role}<input id="hrOcR8Role" maxlength="45"></label><label>${L.note}<select id="hrOcR8Note"><option value="">\ubbf8\uc9c0\uc815</option><option value="\ud604\uc7a5 \ucd1d\uad04">\ud604\uc7a5 \ucd1d\uad04</option><option value="\uc870\uc7a5">\uc870\uc7a5</option><option value="\uad00\ub9ac\uc790">\uad00\ub9ac\uc790</option></select></label></div><p class="hr-oc-r8-editor-info">${L.help}</p><div class="hr-oc-r8-editor-actions"><button type="button" id="hrOcR8SaveEdit" class="btn primary">${L.save}</button><button type="button" id="hrOcR8Cancel" class="btn">${L.close}</button></div>`;
   bar.after(editor);status();
  }
  function computeDefaults(groups){const cols=1,gap=14,pad=13;
@@ -7686,9 +7686,9 @@ window.__hrSystemHealth={scan};
  const priorRender=render,priorSetView=setView;
  render=function(){const r=priorRender.apply(this,arguments);if(view===PAGE)decorate();return r;};
  setView=function(next){if(view===PAGE&&next!==PAGE&&dirty&&!noChange())return; if(next!==PAGE){key='';dirty=false;}return priorSetView.apply(this,arguments);};
- function showEditor(no){const e=employee(no),ed=$('hrOcR8Editor');if(!e||!ed)return;editing=no;const ov=override(no);
+ function showEditor(no){const e=employee(no),ed=$('hrOcR8Editor');if(!e||!ed)return;editing=no;noteEdited=false;const ov=override(no);
   $('hrOcR8Who').textContent=[str(e.employee_no),str(e.name),L.help].join(' / ');
-  $('hrOcR8Task').value=str(window.__hrOrgChart?.getWork?.(e));$('hrOcR8Rank').value=str(ov?.rank||masterRank(e));$('hrOcR8Role').value=str(ov?.role||masterRole(e));$('hrOcR8Note').value=str(ov?.note||'');
+  $('hrOcR8Task').value=str(window.__hrOrgChart?.getWork?.(e));$('hrOcR8Rank').value=str(ov?.rank||masterRank(e));$('hrOcR8Role').value=str(ov?.role||masterRole(e));$('hrOcR8Note').value=['\ud604\uc7a5 \ucd1d\uad04','\uc870\uc7a5','\uad00\ub9ac\uc790'].includes(str(ov?.note))?str(ov.note):'';
   ed.hidden=false;ed.scrollIntoView({behavior:'smooth',block:'nearest'});$('hrOcR8Task').focus();
  }
  function hideEditor(){editing='';const ed=$('hrOcR8Editor');if(ed)ed.hidden=true;}
@@ -7699,7 +7699,7 @@ window.__hrSystemHealth={scan};
   mode='auto';pos={};heads={};height=300;dirty=false;observedLayout='null';commit('org chart auto layout restore',key);window.alert(L.autoDone);
  }
  function saveCard(){const e=employee(editing);if(!e)return window.alert(L.invalid);if(!ready())return window.alert(L.requireCloud);
-  const task=str($('hrOcR8Task').value),rank=str($('hrOcR8Rank').value)||masterRank(e),role=str($('hrOcR8Role').value)||masterRole(e),note=str($('hrOcR8Note').value);
+  const task=str($('hrOcR8Task').value),rank=str($('hrOcR8Rank').value)||masterRank(e),role=str($('hrOcR8Role').value)||masterRole(e),choice=str($('hrOcR8Note').value),oldCustom=str(override(editing)?.note||''),note=noteEdited||!oldCustom||['\ud604\uc7a5 \ucd1d\uad04','\uc870\uc7a5','\uad00\ub9ac\uc790'].includes(oldCustom)?choice:oldCustom;
   if(task.length>80||rank.length>45||role.length>45||note.length>120)return window.alert(L.invalid);
   const oldTask=str(window.__hrOrgChart?.getWork?.(e)),old=override(editing),oldRank=str(old?.rank||masterRank(e)),oldRole=str(old?.role||masterRole(e)),oldNote=str(old?.note||'');
   const changed=task!==oldTask||rank!==oldRank||role!==oldRole||note!==oldNote;
@@ -7759,6 +7759,7 @@ window.__hrSystemHealth={scan};
    }else{mode='free';editingLayout=true;dirty=!savedLayout();render();}
   }
  });
+ document.addEventListener('change',event=>{if(event.target?.id==='hrOcR8Note')noteEdited=true;});
  window.__hrOrgChartR8={getState:()=>({key,mode,dirty,positions:copy(pos),groups:copy(heads),height,editingLayout}),showEditor,saveLayout,resetLayout};
 })();
 </script>
@@ -9123,7 +9124,7 @@ addButtons();
   commit('부서별 조직도 다단계 라인·책임자 변경',key());alert('다단계 조직라인 저장을 요청했습니다. 공동 DB 저장 완료를 확인해 주세요.');
  }
  function photoMap(){const map=new Map();for(const c of $('hrOcBoard')?.querySelectorAll('[data-oc-card]')||[]){const img=c.querySelector('.hr-oc-photo img');if(img?.src)map.set(s(c.dataset.ocCard),img.src);}return map;}
- function printPerson(e,images,isLeader,duty='담당자'){const no=s(e.employee_no),src=images.get(no)||'';return `<div class="hr-oc-r10-print-card ${isLeader||leads(e)?'leader':''}">${src?`<img src="${esc(src)}" alt="">`:'<span class="no-photo">사진 없음</span>'}<div class="hr-oc-r10-print-card-info"><div class="first">${esc(e.name)} <span class="no">${esc(no)}</span></div><div class="sub">직급 ${esc(rank(e))} · 직책 ${esc(duty)}</div><div class="task">업무구분: ${esc(task(e))}</div><div class="sub">담당 업무: ${esc(note(e))}</div></div></div>`;}
+ function printPerson(e,images,isLeader,duty='담당자'){const no=s(e.employee_no),src=images.get(no)||'';return `<div class="hr-oc-r10-print-card ${isLeader||leads(e)?'leader':''}">${src?`<img src="${esc(src)}" alt="">`:'<span class="no-photo">사진 없음</span>'}<div class="hr-oc-r10-print-card-info"><div class="first">${esc(e.name)} <span class="no">${esc(no)}</span></div><div class="sub">직급 ${esc(rank(e))} · 직책 ${esc(duty)}</div><div class="task">업무구분: ${esc(task(e))}</div>${note(e)&&note(e)!=='\ubbf8\uc9c0\uc815'?`<div class="sub">\ub2f4\ub2f9 \uc5c5\ubb34: ${esc(note(e))}</div>`:''}</div></div>`;}
  function printMembers(items,images,isLeader,duty){const list=Array.isArray(items)?items:[],cols=Math.max(1,Math.min(7,list.length||1));return `<div class="hr-oc-r11-print-prefix">${esc(duty)}</div><div class="hr-oc-r11-print-members" style="--r11-member-cols:${cols}">${list.map(e=>printPerson(e,images,isLeader,duty)).join('')}</div>`;}
  function printNode(n,depth,images){const member=n.direct.length?[...n.direct].sort(sorter):[],duty=orgDuty(depth,true);
   return `<section class="hr-oc-r11-print-node" data-depth="${Math.min(depth,6)}"><header style="margin-left:${Math.min(depth*10,48)}px"><span>${'└ '.repeat(Math.min(depth,5))}${esc(n.name)}</span><small>${n.count}명</small></header>
@@ -9221,9 +9222,9 @@ addButtons();
  function imagesFromScreen(){const m=new Map();for(const c of $('hrOcBoard')?.querySelectorAll('[data-oc-card]')||[]){const img=c.querySelector('.hr-oc-photo img');if(img?.src)m.set(s(c.dataset.ocCard),img.src);}return m;}
  function overrides(e,unitKey){const o=db.settings?.orgChartDisplayOverridesV1?.[s(e.employee_no)];return o?.unitKey===unitKey?o:null;}
  function displayRank(e,unitKey){return s(overrides(e,unitKey)?.rank)||s(e.grade)||'미지정';}
- function displayNote(e,unitKey){return s(overrides(e,unitKey)?.note)||'미지정';}
+ function displayNote(e,unitKey){const v=s(overrides(e,unitKey)?.note);return v&&v!=='\ubbf8\uc9c0\uc815'?v:'';}
  function displayTask(e){return s(window.__hrOrgChart?.getWork?.(e))||'미지정';}
- function card(e,images,unitKey,duty,isLeader){const no=s(e.employee_no),src=images.get(no);return `<div class="hr-oc-r12-card${isLeader?' leader':''}" data-r12-person="${esc(no)}">${src?`<img src="${esc(src)}" alt="">`:'<span class="no-photo">사진 없음</span>'}<div class="hr-oc-r12-card-info"><div class="name">${esc(e.name||'미등록')} <span class="no">${esc(no)}</span></div><div class="detail">직급 ${esc(displayRank(e,unitKey))} · ${esc(duty)}</div><div class="work">${esc(displayTask(e))}</div><div class="detail">${esc(displayNote(e,unitKey))}</div></div></div>`;}
+ function card(e,images,unitKey,duty,isLeader){const no=s(e.employee_no),src=images.get(no);return `<div class="hr-oc-r12-card${isLeader?' leader':''}" data-r12-person="${esc(no)}">${src?`<img src="${esc(src)}" alt="">`:'<span class="no-photo">사진 없음</span>'}<div class="hr-oc-r12-card-info"><div class="name">${esc(e.name||'미등록')} <span class="no">${esc(no)}</span></div><div class="detail">직급 ${esc(displayRank(e,unitKey))} · ${esc(duty)}</div><div class="work">${esc(displayTask(e))}</div>${displayNote(e,unitKey)?`<div class="detail">${esc(displayNote(e,unitKey))}</div>`:''}</div></div>`;}
  function people(items,images,unitKey,duty,isLeader){if(!items?.length)return '';return `${duty==='담당자'?'':`<div class="hr-oc-r12-label">${esc(duty)}</div>`}<div class="hr-oc-r12-members">${items.map(e=>card(e,images,unitKey,duty,isLeader)).join('')}</div>`;}
  function node(n,depth,images,unitKey){const duty=depthTitle(depth,true);return `<section class="hr-oc-r12-node" data-depth="${Math.min(depth,6)}"><header><span>${esc(n.name)}</span><small>${Number(n.count)||0}명</small></header>${n.leader?people([n.leader],images,unitKey,duty,true):''}${n.direct?.length?people(n.direct,images,unitKey,'담당자',false):''}${n.children?.length?`<div class="hr-oc-r12-children">${n.children.map(ch=>node(ch,depth+1,images,unitKey)).join('')}</div>`:''}</section>`;}
  function metrics(content,targetW,targetH,naturalW){const naturalH=Math.max(1,content.scrollHeight);const scale=Math.min(targetW/naturalW,targetH/naturalH,1.12)*.989;const x=Math.max(0,Math.round((targetW-naturalW*scale)/2));const y=Math.max(0,Math.round((targetH-naturalH*scale)/2));return {naturalW,naturalH,scale,x,y,utilWidth:naturalW*scale/targetW,utilHeight:naturalH*scale/targetH};}
@@ -9278,4 +9279,62 @@ addButtons();
 })();
 </script>
 
+
+<style id="hrOrgChartR13ScreenStyle">
+/* R13: screen-only grid; print remains the existing R12 one-page landscape renderer. */
+@media screen{
+ #hrOcBoard .hr-oc-r11-tree{display:grid!important;grid-template-columns:repeat(var(--r13-root-cols,3),minmax(0,1fr))!important;gap:9px!important;align-items:start!important}
+ #hrOcBoard .hr-oc-r11-tree>.hr-oc-r11-node{padding:6px!important;min-width:0!important;margin:0!important}
+ #hrOcBoard .hr-oc-r11-node{min-width:0!important;padding:6px!important}
+ #hrOcBoard .hr-oc-r11-children{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:6px!important;margin-top:7px!important}
+ #hrOcBoard .hr-oc-r11-children>.hr-oc-r11-node{padding:5px!important}
+ #hrOcBoard .hr-oc-r11-local{gap:5px!important}
+ #hrOcBoard .hr-oc-r11-local>.hr-oc-group{padding:5px!important;min-width:0!important;margin:0!important}
+ #hrOcBoard .hr-oc-r11-local .hr-oc-members{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(165px,100%),1fr))!important;gap:5px!important;justify-content:start!important;align-items:start!important}
+ #hrOcBoard .hr-oc-r11-local .hr-oc-person{width:100%!important;min-width:0!important;max-width:none!important;min-height:96px!important;height:auto!important}
+ #hrOcBoard .hr-oc-r11-local .hr-oc-r10-card-main{padding:5px!important;gap:6px!important;min-height:74px!important}
+ #hrOcBoard .hr-oc-r11-local .hr-oc-photo{width:46px!important;height:59px!important;min-width:46px!important;flex:0 0 46px!important}
+ #hrOcBoard .hr-oc-r11-local .hr-oc-r10-card-text{min-width:0!important;gap:2px!important}
+ #hrOcBoard .hr-oc-r11-local .hr-oc-person-name{font-size:12.5px!important}
+ #hrOcBoard .hr-oc-r11-local .hr-oc-person-no,#hrOcBoard .hr-oc-r11-local .hr-oc-person-rank,#hrOcBoard .hr-oc-r11-local .hr-oc-person-role,#hrOcBoard .hr-oc-r11-local .hr-oc-person-task,#hrOcBoard .hr-oc-r11-local .hr-oc-r8-note{font-size:10.5px!important;line-height:1.3!important}
+ #hrOcBoard .hr-oc-r11-local .hr-oc-r10-rankrole{display:flex;flex-wrap:wrap;gap:2px 5px!important}
+ #hrOcBoard .hr-oc-r11-local .hr-oc-r8-card-controls{justify-content:flex-end!important;margin:0 4px 4px!important;padding:0!important}
+ #hrOcBoard .hr-oc-r11-local .hr-oc-r8-card-edit{font-size:10px!important;padding:2px 5px!important}
+ #hrOcBoard .hr-oc-r11-title{margin-bottom:5px!important;padding:5px 7px!important;gap:5px!important}
+ #hrOcBoard .hr-oc-r11-title b{font-size:13.5px!important}
+ #hrOcBoard .hr-oc-r11-local .hr-oc-group-title{font-size:11.5px!important;padding:4px 6px!important}
+ #hrOcBoard .hr-oc-r11-local .hr-oc-group-count{font-size:10px!important}
+ #hrOcBoard .hr-oc-r11-unassigned .hr-oc-members{grid-template-columns:repeat(auto-fill,minmax(165px,1fr))!important}
+ /* Departments still using R10 groups receive the same compact cards without altering hierarchy data. */
+ #hrOcBoard .hr-oc-r10-parent .hr-oc-members{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(165px,100%),1fr))!important;gap:6px!important}
+ #hrOcBoard .hr-oc-r10-parent .hr-oc-person{min-height:96px!important;height:auto!important;max-width:none!important}
+ #hrOcBoard .hr-oc-r10-parent .hr-oc-r10-card-main{padding:5px!important;gap:6px!important;min-height:74px!important}
+ #hrOcBoard .hr-oc-r10-parent .hr-oc-photo{width:46px!important;height:59px!important;min-width:46px!important;flex:0 0 46px!important}
+ #hrOcBoard .hr-oc-r10-parent .hr-oc-person-name{font-size:12.5px!important}
+ #hrOcBoard .hr-oc-r10-parent .hr-oc-person-no,#hrOcBoard .hr-oc-r10-parent .hr-oc-person-rank,#hrOcBoard .hr-oc-r10-parent .hr-oc-person-role,#hrOcBoard .hr-oc-r10-parent .hr-oc-person-task,#hrOcBoard .hr-oc-r10-parent .hr-oc-r8-note{font-size:10.5px!important;line-height:1.3!important}
+ #hrOcBoard .hr-oc-r10-parent .hr-oc-r8-card-edit{font-size:10px!important;padding:2px 5px!important}
+ #hrOcBoard .hr-oc-r10-parent .hr-oc-group{padding:6px!important}
+ #hrOcBoard .hr-oc-r10-parent .hr-oc-groups{gap:7px!important}
+ #hrOcR8Note{font-size:13px;min-height:34px}
+ #hrOcBoard .hr-oc-r8-note[hidden]{display:none!important}
+}
+@media screen and (max-width:1350px){#hrOcBoard .hr-oc-r11-tree{grid-template-columns:repeat(min(var(--r13-root-cols,2),2),minmax(0,1fr))!important}}
+@media screen and (max-width:850px){#hrOcBoard .hr-oc-r11-tree{grid-template-columns:minmax(0,1fr)!important}}
+</style>
+<script id="hrOrgChartR13ScreenScript">
+/* Presentation only: does not change employee records, saved hierarchy or R12 print. */
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart';
+ const priorRender=render;
+ render=function(){const r=priorRender.apply(this,arguments);if(view===PAGE){
+  const board=document.getElementById('hrOcBoard');
+  if(board){const tree=board.querySelector('.hr-oc-r11-tree');if(tree){const roots=tree.querySelectorAll(':scope > .hr-oc-r11-node').length;tree.style.setProperty('--r13-root-cols',String(Math.max(1,Math.min(3,roots))));}
+   const allowed=['\ud604\uc7a5 \ucd1d\uad04','\uc870\uc7a5','\uad00\ub9ac\uc790'];
+   for(const node of board.querySelectorAll('.hr-oc-r8-note')){const raw=String(node.textContent||'').trim();if(!raw||raw==='\ub2f4\ub2f9 \uc5c5\ubb34: \ubbf8\uc9c0\uc815'||raw==='\ub2f4\ub2f9 \uc5c5\ubb34:')node.hidden=true;}
+  }
+ }return r;};
+ window.__hrOrgChartR13={version:'R13',noteOptions:['\ubbf8\uc9c0\uc815','\ud604\uc7a5 \ucd1d\uad04','\uc870\uc7a5','\uad00\ub9ac\uc790']};
+})();
+</script>
 </body></html>
