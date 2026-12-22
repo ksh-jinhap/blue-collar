@@ -488,7 +488,7 @@ async function refreshAuth(){
   status();
  }
 }
-function start(){clearInterval(syncTimer);clearInterval(refreshTimer);syncTimer=setInterval(autoPoll,POLL_MS);refreshTimer=setInterval(refreshAuth,40*60*1000);}
+function start(){clearInterval(syncTimer);clearInterval(refreshTimer);syncTimer=setInterval(()=>{autoPoll();window.__hrScheduledAppointmentsR29?.autoApply?.();},POLL_MS);refreshTimer=setInterval(refreshAuth,40*60*1000);queueMicrotask(()=>window.__hrScheduledAppointmentsR29?.autoApply?.());}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoPoll();});
 async function fetchLatest(force,background=false){
  if(!session||polling||writing||(!force&&restricted))return false;
@@ -525,7 +525,7 @@ async function fetchLatest(force,background=false){
   const latest=rows[0];if(rev===null||Number(latest.revision)!==rev||force){baseline=jsonCopy(latest.data);db=normalize(jsonCopy(baseline));rev=Number(latest.revision);dirty=false;conflict=false;render();}
   lastCloudError='';pollFailures=0;nextProbe=0;return true;
  }catch(e){lastCloudError=e.message;pollFailures++;nextProbe=Date.now()+Math.min(300000,POLL_MS*2**Math.min(pollFailures,4));if(force)alert('불러오기 실패: '+e.message);return false;}
- finally{polling=false;status();}
+ finally{polling=false;status();queueMicrotask(()=>window.__hrScheduledAppointmentsR29?.autoApply?.());}
 }
 async function push(explicit=false){
  if(writing||conflict||!session||rev===null||(restricted&&!explicit))return;
@@ -690,10 +690,10 @@ function prepareOrgFields(){const corp=document.getElementById('eCorp'),hq=docum
 // Bulk transfer form: explicit selection, preview, one commit and per-person history.
 names.bulk=['일괄 인사발령','대상자를 선택하고 변경할 항목만 적용합니다. 모든 대상자에 발령 연혁이 기록됩니다.'];
 const nav=document.querySelector('.navs');const empNav=nav.querySelector('[data-view="employees"]');empNav.insertAdjacentHTML('afterend','<button class="nav" data-view="bulk">⇄ 일괄 인사발령</button>');nav.querySelector('[data-view="bulk"]').addEventListener('click',()=>setView('bulk'));
-let selection=new Set(),bulkCorp='',bulkHq='',bulkSearch='';
+let selection=new Set(),bulkCorp='',bulkHq='',bulkSearch='';window.__hrR29BulkSelection=()=>[...selection];window.__hrR29BulkClear=()=>selection.clear();
 function candidates(){return db.employees.filter(e=>(!bulkCorp||e.corporation===bulkCorp)&&(!bulkHq||e.headquarters===bulkHq)&&(!bulkSearch||[e.name,e.employee_no,e.department].some(v=>String(v||'').includes(bulkSearch)))).sort(cmp)}
 function opt(id,items,value,blank){return select(id,items,value,blank)}
-function bulkView(){const items=candidates();return `<section class="panel"><h2>대상 인원 선택 <span class="muted">${selection.size}명 선택됨</span></h2><div class="notice">선택한 직원만 변경됩니다. 사업계획 TO는 변경하지 않고 기존 정원을 유지하며, 변경 직후 부서별 실제 인원과 TO를 재계산합니다.</div><div class="toolbar">${opt('bulkCorp',[...CORPS,...new Set(db.employees.map(e=>e.corporation).filter(c=>!CORPS.includes(c)&&c))],bulkCorp,'전체 법인')}${opt('bulkHq',hqFor(bulkCorp).length?hqFor(bulkCorp):[...new Set(db.employees.map(e=>e.headquarters).filter(Boolean))],bulkHq,'전체 본부/실')}<input id="bulkSearch" placeholder="사번·성명·부서 검색" value="${esc(bulkSearch)}"><button class="btn" id="bulkSelectAll">조회 결과 전체 선택</button><button class="btn" id="bulkClear">선택 해제</button></div><div class="tablewrap" style="max-height:310px;overflow:auto"><table><thead><tr><th>선택</th><th>사번</th><th>성명</th><th>법인</th><th>상위본부 / 실</th><th>부서</th><th>직위</th><th>직급</th></tr></thead><tbody>${items.map(e=>`<tr><td><input type="checkbox" class="bulkCheck" value="${e.id}" ${selection.has(String(e.id))?'checked':''}></td><td>${esc(e.employee_no)}</td><td>${esc(e.name)}</td><td>${esc(e.corporation)}</td><td>${esc(orgLabel(e.headquarters))}</td><td>${esc(e.department)}</td><td>${esc(e.position)}</td><td>${esc(e.grade)}</td></tr>`).join('')}</tbody></table></div></section><section class="panel"><h2>발령 사항 입력</h2><p class="hint">변경하지 않을 항목은 비워 두세요. 직위·직급은 직접 입력하고, 부서는 선택 법인과 본부/실에 등록된 목록에서 선택할 수 있습니다.</p><div class="formgrid"><label>발령일<input id="bulkDate" type="date" value="${today()}"></label><label>발령구분<input id="bulkAppointmentCategory" list="bulkAppointmentCategoryOptions" placeholder="예: 인사명령, 조직개편, 승진"><datalist id="bulkAppointmentCategoryOptions"><option value="인사명령"></option><option value="조직개편"></option><option value="전보"></option><option value="승진"></option><option value="직위변경"></option><option value="직급변경"></option><option value="기타"></option></datalist></label><label>변경 법인${opt('bulkTargetCorp',CORPS,'','변경 안 함')}</label><label>변경 본부/실<input id="bulkTargetHQ" list="bulkHqList" placeholder="변경 안 함"><datalist id="bulkHqList"></datalist></label><label>변경 부서<input id="bulkTargetDept" list="bulkDeptList" placeholder="변경 안 함"><datalist id="bulkDeptList"></datalist></label><label>변경 직위<input id="bulkTargetPosition" placeholder="변경 안 함"></label><label>변경 직급<input id="bulkTargetGrade" placeholder="변경 안 함"></label><label>발령 사유<input id="bulkReason" placeholder="예: 조직 개편"></label></div><div class="modalactions"><button class="btn primary" onclick="window.applyBulkTransfer()">선택 인원 일괄 변경 및 저장</button></div></section>`}
+function bulkView(){const items=candidates();return `<section class="panel"><h2>대상 인원 선택 <span class="muted">${selection.size}명 선택됨</span></h2><div class="notice">선택한 직원만 변경됩니다. 사업계획 TO는 변경하지 않고 기존 정원을 유지하며, 변경 직후 부서별 실제 인원과 TO를 재계산합니다.</div><div class="toolbar">${opt('bulkCorp',[...CORPS,...new Set(db.employees.map(e=>e.corporation).filter(c=>!CORPS.includes(c)&&c))],bulkCorp,'전체 법인')}${opt('bulkHq',hqFor(bulkCorp).length?hqFor(bulkCorp):[...new Set(db.employees.map(e=>e.headquarters).filter(Boolean))],bulkHq,'전체 본부/실')}<input id="bulkSearch" placeholder="사번·성명·부서 검색" value="${esc(bulkSearch)}"><button class="btn" id="bulkSelectAll">조회 결과 전체 선택</button><button class="btn" id="bulkClear">선택 해제</button></div><div class="tablewrap" style="max-height:310px;overflow:auto"><table><thead><tr><th>선택</th><th>사번</th><th>성명</th><th>법인</th><th>상위본부 / 실</th><th>부서</th><th>직위</th><th>직급</th></tr></thead><tbody>${items.map(e=>`<tr><td><input type="checkbox" class="bulkCheck" value="${e.id}" ${selection.has(String(e.id))?'checked':''}></td><td>${esc(e.employee_no)}</td><td>${esc(e.name)}</td><td>${esc(e.corporation)}</td><td>${esc(orgLabel(e.headquarters))}</td><td>${esc(e.department)}</td><td>${esc(e.position)}</td><td>${esc(e.grade)}</td></tr>`).join('')}</tbody></table></div></section><section class="panel"><h2>발령 사항 입력</h2><p class="hint">발령일이 미래이면 기존 인사정보를 유지한 채 예약합니다. 직급 변경 시 적용일 기준 1년차가 됩니다. 변경하지 않을 항목은 비워 두세요. 직위·직급은 직접 입력하고, 부서는 선택 법인과 본부/실에 등록된 목록에서 선택할 수 있습니다.</p><div class="formgrid"><label>발령일<input id="bulkDate" type="date" value="${today()}"></label><label>발령구분<input id="bulkAppointmentCategory" list="bulkAppointmentCategoryOptions" placeholder="예: 인사명령, 조직개편, 승진"><datalist id="bulkAppointmentCategoryOptions"><option value="인사명령"></option><option value="조직개편"></option><option value="전보"></option><option value="승진"></option><option value="직위변경"></option><option value="직급변경"></option><option value="기타"></option></datalist></label><label>변경 법인${opt('bulkTargetCorp',CORPS,'','변경 안 함')}</label><label>변경 본부/실<input id="bulkTargetHQ" list="bulkHqList" placeholder="변경 안 함"><datalist id="bulkHqList"></datalist></label><label>변경 부서<input id="bulkTargetDept" list="bulkDeptList" placeholder="변경 안 함"><datalist id="bulkDeptList"></datalist></label><label>변경 직위<input id="bulkTargetPosition" placeholder="변경 안 함"></label><label>변경 직급<input id="bulkTargetGrade" placeholder="변경 안 함"></label><label>발령 사유<input id="bulkReason" placeholder="예: 조직 개편"></label></div><div class="modalactions"><button class="btn primary" onclick="window.applyBulkTransfer()">선택 인원 발령 저장 (미래일은 예약)</button></div></section>${window.__hrR29Panel?.()||''}`}
 function bindBulk(){const corp=document.getElementById('bulkTargetCorp'),hq=document.getElementById('bulkTargetHQ'),dept=document.getElementById('bulkTargetDept');if(!corp)return;const change=()=>{document.getElementById('bulkHqList').innerHTML=hqFor(corp.value).map(s=>`<option value="${esc(s)}" label="${esc(orgLabel(s))}"></option>`).join('');document.getElementById('bulkDeptList').innerHTML=deptFor(corp.value,hq.value).map(s=>`<option value="${esc(s)}"></option>`).join('')};corp.onchange=()=>{hq.value='';dept.value='';change()};hq.oninput=()=>{dept.value='';change()};change();}
 const priorRender=render;
 render=function(){if(view==='bulk'){document.getElementById('heading').textContent=names.bulk[0];document.getElementById('subheading').textContent=names.bulk[1];document.getElementById('content').innerHTML=bulkView();bindBulk();}else{priorRender();if(view==='organization'||view==='leaders'){const cont=document.getElementById('content');for(const cell of cont.querySelectorAll('td'))if(MFG.has(cell.textContent.trim()))cell.textContent=orgLabel(cell.textContent.trim());}}};
@@ -11255,4 +11255,132 @@ window.__hrOrgChartR28={version:'R28',reconcile,issues,decorate,isLeaderRole,uni
 })();
 </script>
 
+<script id="hrScheduledAppointmentsR29">
+(function(){
+ 'use strict';
+ const FIELD_LABELS={corporation:'법인',headquarters:'본부/실',department:'부서',position:'직위',grade:'직급'};
+ const FIELDS=Object.keys(FIELD_LABELS);
+ const STORE='hrScheduledBulkAppointmentsR29';
+ const S=v=>String(v??'').trim();
+ const html=v=>S(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const seoulDay=()=>Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+ function currentDay(){const p=seoulDay();return p.year+'-'+p.month+'-'+p.day;}
+ function validDay(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(S(value)))return false;const d=new Date(value+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;}
+ const queue=()=>{db.settings??={};db.settings[STORE]??=[];return db.settings[STORE];};
+ function isReady(){const info=window.__hrHealthCloud?.();return Boolean(info?.ready&&!document.querySelector('.modalwrap.open')&&!document.querySelector('[aria-modal="true"]:not([hidden])'));}
+ function jobs(){const a=db.settings?.[STORE];return Array.isArray(a)?a:[];}
+ function rowState(job){const records=Array.isArray(job.records)?job.records:[];const pending=records.filter(r=>r.status==='pending').length,conflicts=records.filter(r=>r.status==='conflict').length;return {pending,conflicts,done:records.filter(r=>r.status==='applied').length,stopped:records.filter(r=>r.status==='cancelled').length};}
+ const employee=id=>db.employees.find(e=>S(e.id)===S(id));
+ function assignGradeYear(emp,year){
+  const grade=S(emp.grade).toUpperCase();
+  if(!/^T[1-6]$/.test(grade))return;
+  if(!emp.hr_record_card||typeof emp.hr_record_card!=='object'||Array.isArray(emp.hr_record_card))emp.hr_record_card={};
+  emp.hr_record_card.t_grade_year_override='1';
+  emp.hr_record_card.t_grade_year_override_year=year;
+  // Avoid a conflicting legacy override when the record-card field is absent later.
+  delete emp.t_grade_year_override;
+  delete emp.t_grade_year_override_year;
+ }
+ function applyRecord(record,job){
+  const emp=employee(record.employeeId);
+  if(!emp)return {ok:false,message:'직원 식별값 없음'};
+  if(S(emp.employee_no)!==S(record.employeeNo))return {ok:false,message:'직원 식별값 검증 실패'};
+  if(S(emp.status)==='퇴사')return {ok:false,message:'퇴사 상태 확인 필요'};
+  const entries=Object.entries(record.changes||{}).filter(([k,v])=>FIELDS.includes(k)&&S(v));
+  if(!entries.length)return {ok:false,message:'변경 정보가 없음'};
+  const changed=entries.filter(([k,v])=>S(emp[k])!==S(v));
+  if(changed.some(([k])=>S(emp[k])!==S(record.before?.[k])))return {ok:false,message:'예약 당시 정보와 현재 정보가 다름'};
+  if(!changed.length)return {ok:false,message:'이미 적용된 변경과 구분할 수 없음'};
+  const beforeDept=S(emp.department),details=[];
+  for(const [key,val] of changed){details.push(`${FIELD_LABELS[key]}: ${S(emp[key])||'-'} → ${S(val)}`);emp[key]=S(val);}
+  if(changed.some(([key])=>key==='grade'))assignGradeYear(emp,Number(job.date.slice(0,4)));
+  // Keep the established before/after comparison page in sync on the actual effective date.
+  db.hr_change_comparisons??=[];
+  db.hr_change_comparisons.unshift({id:uid(),employee_id:emp.id,employee_no:emp.employee_no,name:emp.name,
+   changed_at:new Date().toISOString(),day:job.date,action:'일괄 인사발령',
+   fields:changed.map(([key,value])=>({label:FIELD_LABELS[key],before:S(record.before?.[key])||'-',after:S(value)}))});
+  db.hr_change_comparisons=db.hr_change_comparisons.slice(0,3000);
+  db.history??=[];
+  db.history.unshift({id:uid(),employee_id:emp.id,event_date:job.date,event_type:'발령',title:'일괄 인사발령',hr_card_appointment:true,appointment_category:job.category||'인사명령',previous_department:beforeDept,appointed_department:emp.department||'',appointed_position:emp.position||'',appointed_role:emp.field_leader_role||'',appointed_grade:emp.grade||'',change_reason:job.reason||'일괄 인사발령',description:[job.reason,...details].filter(Boolean).join(' / '),department:emp.department,position:emp.position,field_leader_role:emp.field_leader_role,grade:emp.grade});
+  return {ok:true};
+ }
+ function autoApply(forceDate){
+  if(!isReady())return {applied:0,conflicts:0,reason:'not-ready'};
+  const day=forceDate||currentDay();
+  let applied=0,conflicts=0;
+  const due=jobs().filter(j=>validDay(j.date)&&j.date<=day&&Array.isArray(j.records)&&j.records.some(r=>r.status==='pending'));
+  if(!due.length)return {applied,conflicts};
+  for(const job of due){for(const row of job.records){if(row.status!=='pending')continue;const outcome=applyRecord(row,job);if(outcome.ok){row.status='applied';row.appliedAt=new Date().toISOString();applied++;}else{row.status='conflict';row.error=outcome.message;conflicts++;}}}
+  if(applied||conflicts){commit('예약 인사발령 적용',`${applied}명 적용 · ${conflicts}명 확인 필요`);}
+  return {applied,conflicts};
+ }
+ function previewPanel(){
+  const data=jobs().filter(j=>j&&Array.isArray(j.records)).slice(-35).reverse();
+  if(!data.length)return `<section class="panel hr-r29-panel"><h2>예약 발령 관리</h2><p class="hint">현재 등록된 예약 발령이 없습니다. 발령일이 오늘보다 늦으면 예약되며 해당 날짜가 되었을 때 적용됩니다.</p></section>`;
+  const rows=data.map(j=>{const st=rowState(j),n=j.records.length;
+   const count=`예정 ${st.pending} · 적용 ${st.done} · 확인 ${st.conflicts} · 취소 ${st.stopped}`;
+   return `<tr><td>${html(j.date)}</td><td>${html(j.category)}</td><td>${n}명</td><td>${html(count)}</td><td>${html(j.reason||'-')}</td><td>${st.pending?`<button type="button" class="btn tiny" data-r29-cancel="${html(j.id)}">예약 취소</button>`:''}${st.conflicts?`<button type="button" class="btn tiny" data-r29-retry="${html(j.id)}">충돌 대상 확인</button>`:''}</td></tr>`;
+  }).join('');
+  return `<section class="panel hr-r29-panel"><h2>예약 발령 관리 <span class="pill">${data.filter(x=>rowState(x).pending).length}건 대기</span></h2><p class="hint">예약은 서울 기준 적용일에 확정됩니다. 접속된 브라우저가 없으면 다음 로그인·동기화 때 처리됩니다. 변경 정보가 일치하지 않으면 자동으로 덮어쓰지 않습니다.</p><div class="tablewrap"><table><thead><tr><th>발령일</th><th>구분</th><th>대상</th><th>처리 상태</th><th>사유</th><th>관리</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+ }
+ window.__hrR29Panel=previewPanel;
+ // Exposed only to the bulk editor, not a global employee-data API.
+ window.applyBulkTransfer=function(){
+  if(!isReady())return alert('공동 DB 동기화와 저장이 완료된 상태에서 발령을 등록해 주세요.');
+  const ids=window.__hrR29BulkSelection?.()||[];
+  if(!ids.length)return alert('발령 대상자를 먼저 선택하세요.');
+  const get=id=>S(document.getElementById(id)?.value);
+  const changes={corporation:get('bulkTargetCorp'),headquarters:get('bulkTargetHQ'),department:get('bulkTargetDept'),position:get('bulkTargetPosition'),grade:get('bulkTargetGrade')};
+  if(!FIELDS.some(k=>changes[k]))return alert('변경할 항목을 한 개 이상 입력하세요.');
+  const date=get('bulkDate'),category=get('bulkAppointmentCategory'),reason=get('bulkReason'),now=currentDay();
+  if(!validDay(date))return alert('발령일을 정확히 입력해 주세요.');
+  if(!category)return alert('발령구분을 입력하세요.');
+  const batchId=String(uid());
+  const records=[];
+  const pendingEmployeeIds=new Set(jobs().flatMap(j=>j.records||[]).filter(r=>r.status==='pending').map(r=>S(r.employeeId)));
+  const dueLater=date>now;
+  for(const id of ids){
+   const emp=employee(id);if(!emp)continue;
+   const diff={};const before={};
+   for(const key of FIELDS)if(changes[key]&&S(emp[key])!==changes[key]){diff[key]=changes[key];before[key]=S(emp[key]);}
+   if(!Object.keys(diff).length)continue;
+   if(pendingEmployeeIds.has(S(emp.id)))return alert('이미 예약된 발령이 있는 직원이 포함돼 있습니다. 예약 발령 관리에서 먼저 확인해 주세요.');
+   if(S(emp.status)==='퇴사')return alert('퇴사 상태의 직원은 발령할 수 없습니다.');
+   records.push({employeeId:emp.id,employeeNo:S(emp.employee_no),before,changes:diff,status:'pending',error:''});
+  }
+  if(!records.length)return alert('현재 정보와 비교해 변경할 내용이 없습니다.');
+  const message=dueLater
+   ?`${records.length}명의 ${date}자 인사발령을 예약합니다. ${date} 전에는 직급·직급년차·소속이 변경되지 않습니다. 계속할까요?`
+   :`${records.length}명의 인사발령을 지금 적용합니다. 직급이 변경되면 발령 연도 기준 1년차로 재설정합니다. 계속할까요?`;
+  if(!confirm(message))return;
+  const job={id:batchId,date,category,reason,createdAt:new Date().toISOString(),records};
+  queue().push(job);
+  if(dueLater){commit('인사발령 예약',`${date} · ${records.length}명`);}
+  else {
+   // The same validated conversion path is used for immediate and future appointments.
+   const results=records.map(row=>{const v=applyRecord(row,job);row.status=v.ok?'applied':'conflict';row.error=v.ok?'':v.message;return v.ok;});
+   commit('일괄 인사발령',`${results.filter(Boolean).length}명 적용 · ${results.filter(x=>!x).length}명 확인 필요`);
+  }
+  window.__hrR29BulkClear?.();
+  alert(dueLater?`${records.length}명 예약 등록을 요청했습니다. 상단 공동 DB 저장 완료 상태를 확인하세요.`:`발령 적용을 요청했습니다. 상단 공동 DB 저장 완료 상태를 확인하세요.`);
+ };
+ // The original bulk selector lives inside the older module. R29 reads its selection via this hook.
+ document.addEventListener('click',ev=>{
+  const btn=ev.target.closest('[data-r29-cancel],[data-r29-retry]');if(!btn)return;
+  if(!isReady())return alert('공동 DB 동기화 완료 후 다시 시도해 주세요.');
+  if(btn.hasAttribute('data-r29-retry')){
+   const job=jobs().find(j=>j.id===btn.dataset.r29Retry);if(!job)return;
+   const count=job.records.filter(r=>r.status==='conflict').length;
+   alert(`${count}명에 대해 예약 당시 정보와 현재 정보를 비교해야 합니다. 확인 후 [일괄 인사발령]에서 다시 등록해 주세요. 기존 직원 정보는 임의로 수정하지 않았습니다.`);return;
+  }
+  const job=jobs().find(j=>j.id===btn.dataset.r29Cancel);if(!job)return;
+  const n=job.records.filter(r=>r.status==='pending').length;
+  if(!n||!confirm(`${job.date} 예약 발령의 대기 대상 ${n}명을 취소하시겠습니까?`))return;
+  for(const row of job.records)if(row.status==='pending')row.status='cancelled';
+  commit('인사발령 예약 취소',`${job.date} · ${n}명`);
+ });
+ window.__hrScheduledAppointmentsR29={currentDay,validDay,autoApply,applyRecord,assignGradeYear,jobs,previewPanel,isReady};
+})();
+
+</script>
 </body></html>
