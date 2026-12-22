@@ -1626,6 +1626,145 @@ document.addEventListener('change',ev=>{
  });
 })();
 </script>
+<script id="hrOrgChartR27MigrationScript">
+(function(){
+'use strict';
+const SEP='\u241f';
+const BUCKETS=['orgChartLayoutsV1','orgChartHierarchyV1','orgChartHierarchyV2'];
+const PERSON_BUCKETS=['orgChartTaskAssignmentsV1','orgChartDisplayOverridesV1'];
+const s=v=>String(v??'').trim();
+const clone=o=>JSON.parse(JSON.stringify(o));
+function key(parts){return parts.map(s).join(SEP);}
+function parts(k){const v=String(k??'').split(SEP);return v.length===3?v:null;}
+function rewrite(k,before,after){
+ const p=parts(k);if(!p)return null;
+ if(before.type==='corporation'){
+  if(p[0]!==s(before.value))return null;return key([after.value,p[1],p[2]]);
+ }
+ if(before.type==='headquarters'){
+  if(p[0]!==s(before.corporation)||p[1]!==s(before.value))return null;
+  return key([p[0],after.value,p[2]]);
+ }
+ if(before.type==='department'){
+  if(p[0]!==s(before.corporation)||p[1]!==s(before.headquarters)||p[2]!==s(before.value))return null;
+  return key([p[0],p[1],after.value]);
+ }
+ return null;
+}
+function collect(settings,before,after){
+ const mappings=[];const all=new Set();
+ for(const bucket of BUCKETS){const src=settings?.[bucket];if(src&&typeof src==='object'&&!Array.isArray(src))for(const k of Object.keys(src))all.add(k);}
+ for(const bucket of PERSON_BUCKETS){const src=settings?.[bucket];if(src&&typeof src==='object'&&!Array.isArray(src))for(const val of Object.values(src))if(val?.unitKey)all.add(val.unitKey);}
+ for(const oldKey of all){const newKey=rewrite(oldKey,before,after);if(newKey&&newKey!==oldKey)mappings.push({oldKey,newKey});}
+ return mappings;
+}
+function movePairs(settings,pairs){
+ if(!settings||typeof settings!=='object'||Array.isArray(settings))throw Error('조직도 설정 영역을 읽을 수 없습니다.');
+ const unique=new Map();
+ for(const item of pairs){const from=s(item.oldKey),to=s(item.newKey);if(!parts(from)||!parts(to)||from===to)continue;
+  if(unique.has(from)&&unique.get(from)!==to)throw Error('동일 조직의 이동 대상이 중복되었습니다.');unique.set(from,to);
+ }
+ const operations=[];
+ for(const bucket of BUCKETS){const map=settings[bucket];if(!map||typeof map!=='object'||Array.isArray(map))continue;
+  for(const [from,to] of unique){if(!Object.prototype.hasOwnProperty.call(map,from))continue;
+   if(Object.prototype.hasOwnProperty.call(map,to)&&JSON.stringify(map[to])!==JSON.stringify(map[from]))
+    throw Error('변경할 조직명에 이미 다른 조직도 설정이 저장되어 있습니다. 자동 병합하지 않았습니다.');
+   operations.push({bucket,from,to});
+  }
+ }
+ const personOps=[];
+ for(const bucket of PERSON_BUCKETS){const map=settings[bucket];if(!map||typeof map!=='object'||Array.isArray(map))continue;
+  for(const [no,entry] of Object.entries(map)){
+   if(!entry||typeof entry!=='object'||!unique.has(s(entry.unitKey)))continue;
+   personOps.push({bucket,no,from:s(entry.unitKey),to:unique.get(s(entry.unitKey))});
+  }
+ }
+ // The entire plan has been validated before any object is changed.
+ for(const {bucket,from,to} of operations){if(!Object.prototype.hasOwnProperty.call(settings[bucket],to))settings[bucket][to]=settings[bucket][from];delete settings[bucket][from];}
+ for(const {bucket,no,to} of personOps){settings[bucket][no].unitKey=to;}
+ const counts=Object.fromEntries([...BUCKETS,...PERSON_BUCKETS].map(b=>[b,0]));
+ for(const item of operations)counts[item.bucket]++;
+ for(const item of personOps)counts[item.bucket]++;
+ return {unitKeys:unique.size,counts,movedEntries:operations.length+personOps.length,paths:[...unique].map(([oldKey,newKey])=>({oldKey,newKey}))};
+}
+function migrate(db,before,after){
+ if(!['corporation','headquarters','department'].includes(before?.type))return {unitKeys:0,counts:{},movedEntries:0,paths:[]};
+ db.settings??={};
+ const pairs=collect(db.settings,before,after);
+ const result=movePairs(db.settings,pairs);
+ if(result.movedEntries){
+  const history=Array.isArray(db.settings.orgChartRenamesV1)?db.settings.orgChartRenamesV1:[];
+  db.settings.orgChartRenamesV1=[...history,{type:before.type,oldName:s(before.value),newName:s(after.value),corporation:s(before.corporation),headquarters:s(before.headquarters),date:new Date().toISOString(),moved:result.movedEntries}].slice(-120);
+ }
+ return result;
+}
+function orgKeys(settings){
+ const keys=new Set();
+ for(const bucket of BUCKETS){const map=settings?.[bucket]||{};for(const k of Object.keys(map))if(parts(k))keys.add(k);}
+ for(const bucket of PERSON_BUCKETS){const map=settings?.[bucket]||{};for(const val of Object.values(map))if(parts(val?.unitKey))keys.add(val.unitKey);}
+ return [...keys];
+}
+function usesKey(settings,k){let count=0;for(const b of BUCKETS)if(Object.prototype.hasOwnProperty.call(settings?.[b]||{},k))count++;
+ for(const b of PERSON_BUCKETS)for(const val of Object.values(settings?.[b]||{}))if(val?.unitKey===k)count++;
+ return count;
+}
+function parseAudit(entry){
+ if(s(entry?.action)!=='기준정보 수정')return null;
+ const d=s(entry?.detail);
+ for(const [prefix,type] of [['본부 / 실 / ','headquarters'],['부서 / 팀 / ','department'],['법인 / ','corporation']]){
+  if(!d.startsWith(prefix))continue;
+  const tail=d.slice(prefix.length);const mark=tail.lastIndexOf(' → ');if(mark<0)return null;
+  const oldName=s(tail.slice(0,mark));const newName=s(tail.slice(mark+3).replace(/\s*\(직원\s+\d+건.*$/u,''));
+  return oldName&&newName?{type,oldName,newName}:null;
+ }
+ return null;
+}
+function matchesRename(oldKey,newKey,alias){
+ const old=parts(oldKey),current=parts(newKey);if(!old||!current)return false;
+ if(alias.type==='corporation')return old[0]===alias.oldName&&current[0]===alias.newName&&old[1]===current[1]&&old[2]===current[2];
+ if(alias.type==='headquarters')return old[0]===current[0]&&old[1]===alias.oldName&&current[1]===alias.newName&&old[2]===current[2];
+ if(alias.type==='department')return old[0]===current[0]&&old[1]===current[1]&&old[2]===alias.oldName&&current[2]===alias.newName;
+ return false;
+}
+function candidates(db,targetKey){
+ const target=parts(targetKey);if(!target)return [];
+ const settings=db?.settings||{};
+ // A configured hierarchy is considered authoritative; never replace it through restoration.
+ if(settings.orgChartHierarchyV2?.[targetKey]||settings.orgChartHierarchyV1?.[targetKey])return [];
+ const past=[...(settings.orgChartRenamesV1||[]),...(db.audit||[]).map(parseAudit).filter(Boolean)];
+ const employees=Array.isArray(db.employees)?db.employees:[];
+ const activeUnits=new Set(employees.filter(x=>s(x.status)!=='퇴사').map(e=>key([e.corporation,e.headquarters,e.department])));
+ const out=[];
+ for(const oldKey of orgKeys(settings)){
+  if(oldKey===targetKey||activeUnits.has(oldKey))continue;
+  const old=parts(oldKey);
+  if(old[0]!==target[0]&&!(old[1]===target[1]&&old[2]===target[2]))continue;
+  const evidence=past.some(alias=>matchesRename(oldKey,targetKey,alias));
+  const sameDept=old[0]===target[0]&&old[2]===target[2]&&old[1]!==target[1];
+  const sameHQ=old[0]===target[0]&&old[1]===target[1]&&old[2]!==target[2];
+  const sameOrgElsewhere=old[1]===target[1]&&old[2]===target[2]&&old[0]!==target[0];
+  if(!evidence&&!sameDept&&!sameHQ&&!sameOrgElsewhere)continue;
+  const quantity=usesKey(settings,oldKey);if(!quantity)continue;
+  out.push({oldKey,newKey:targetKey,match:evidence?'confirmed':'manual',quantity});
+ }
+ return out.sort((a,b)=>(a.match==='confirmed'?-1:1)-(b.match==='confirmed'?-1:1)||b.quantity-a.quantity||a.oldKey.localeCompare(b.oldKey,'ko'));
+}
+function recover(db,oldKey,newKey){
+ if(oldKey===newKey)throw Error('같은 조직으로 복구할 수 없습니다.');
+ const choices=candidates(db,newKey);if(!choices.some(x=>x.oldKey===oldKey))throw Error('복구할 수 있는 이전 명칭 설정이 없습니다.');
+ const before=clone(db.settings||{});
+ try{
+  const result=movePairs(db.settings,[{oldKey,newKey}]);
+  if(!result.movedEntries)throw Error('옮길 저장 내용이 없습니다.');
+  const history=Array.isArray(db.settings.orgChartRenamesV1)?db.settings.orgChartRenamesV1:[];
+  db.settings.orgChartRenamesV1=[...history,{type:'manual-recovery',oldKey,newKey,date:new Date().toISOString(),moved:result.movedEntries}].slice(-120);
+  return result;
+ }catch(err){db.settings=before;throw err;}
+}
+window.__hrOrgChartRenameR27={migrate,recover,candidates,movePairs,rewrite,collect,key,parts,version:'R27'};
+})();
+
+</script>
 <script>
 /* Shared reference information. Stored inside hr_shared_state.data.reference_master. */
 (function(){
@@ -1677,6 +1816,10 @@ function renameReferences(before,after){
    if(before.type==='corporation'&&['headquarters','department'].includes(x.type)&&x.corporation===before.value){x.corporation=after.value;counts.reference_master++;}
    if(before.type==='headquarters'&&x.type==='department'&&x.headquarters===before.value&&(!before.corporation||x.corporation===before.corporation)){x.headquarters=after.value;counts.reference_master++;}
  }
+ // R27: a label rename must also migrate all saved organization chart keys.
+ if(['corporation','headquarters','department'].includes(before.type)){
+   counts.orgChart=window.__hrOrgChartRenameR27.migrate(db,before,after);
+ }
  return counts;
 }
 
@@ -1689,6 +1832,9 @@ function editor(source=null){const type=source?.type||filterType;const corp=sour
  document.getElementById('miCancel').onclick=closeModal;
  document.getElementById('miSave').onclick=()=>{if(!window.__hrCloudConnected?.()){alert('공유 데이터 로그인 후 기준정보를 저장하세요.');return;}const t=typeEl.value,v=document.getElementById('miName').value.trim(),c=['department','headquarters'].includes(t)?corpEl.value:'',h=t==='department'?hqEl.value:'';if(!v){alert('명칭을 입력하세요.');return;}if(t==='department'&&(!c||!h)){alert('부서를 추가할 법인과 본부/실을 선택하세요.');return;}if(t==='headquarters'&&!c){alert('본부/실을 추가할 법인을 선택하세요.');return;}const next=record(t,v,c,h,source?.active!==false);if(rows().some(x=>key(x)===key(next)&&(!source||key(x)!==key(source)))&&!source){alert('같은 기준정보가 이미 등록되어 있습니다.');return;}if(source){
  const changed=key(source)!==key(next);
+ if(changed&&window.__hrMonthCloud?.ready&&!window.__hrMonthCloud.ready()){
+   alert('공동 DB 동기화·저장이 완료된 후 조직 명칭을 수정해 주세요.');return;
+ }
  if(changed&&(source.corporation!==next.corporation||source.headquarters!==next.headquarters)){
    alert('기존 자료를 안전하게 일괄 정정하려면 소속 법인과 본부/실을 유지하고 명칭만 변경하세요. 소속 변경은 별도 인사발령으로 처리하세요.');return;
  }
@@ -1697,10 +1843,12 @@ function editor(source=null){const type=source?.type||filterType;const corp=sour
  const impacted={employees:0,plans:0,recruitment:0};
  if(changed)for(const bucket of Object.keys(impacted))impacted[bucket]=(db[bucket]||[]).filter(x=>usageMatches(source,x,bucket)).length;
  const use=Object.values(impacted).reduce((sum,n)=>sum+n,0);
+ const orgMoveCount=changed&&['corporation','headquarters','department'].includes(t)?window.__hrOrgChartRenameR27.collect(db.settings||{},source,next).length:0;
  if(changed){
    const summary=`[${TYPES[t]}] ${source.value} → ${v}\n\n`+
      `직원 ${impacted.employees}명 / 정원 ${impacted.plans}건 / 채용 ${impacted.recruitment}건\n`+
-     `적용 범위: 법인 ${source.corporation||'전체'}, 본부 ${source.headquarters||'전체'}\n\n`+
+     `적용 범위: 법인 ${source.corporation||'전체'}, 본부 ${source.headquarters||'전체'}\n`+
+     `조직도 저장 명칭 연동: ${orgMoveCount}개 조직 경로\n\n`+
      '기존 항목의 [수정]은 위 자료의 명칭을 함께 바꿉니다.\n'+
      '과거 월말 기록과 과거 개인별 발령 이력은 바꾸지 않습니다.';
    // A reference may be a legitimate selectable option even when no records use it.
@@ -1712,7 +1860,7 @@ function editor(source=null){const type=source?.type||filterType;const corp=sour
  }
  let counts={employees:0,plans:0,recruitment:0,reference_master:0};
  if(changed){
-   const snapshot={employees:(db.employees||[]).map(x=>({...x})),plans:(db.plans||[]).map(x=>({...x})),recruitment:(db.recruitment||[]).map(x=>({...x})),reference_master:(db.reference_master||[]).map(x=>({...x}))};
+   const snapshot={employees:(db.employees||[]).map(x=>({...x})),plans:(db.plans||[]).map(x=>({...x})),recruitment:(db.recruitment||[]).map(x=>({...x})),reference_master:(db.reference_master||[]).map(x=>({...x})),settings:JSON.parse(JSON.stringify(db.settings||{}))};
    try{
      counts=renameReferences(source,next);
      if(Object.keys(impacted).some(bucket=>counts[bucket]!==impacted[bucket])){
@@ -1748,7 +1896,7 @@ function editor(source=null){const type=source?.type||filterType;const corp=sour
    else arr.push({...next,deleted:false});
  }
  closeModal();commit('기준정보 수정',`${TYPES[t]} / ${source.value} → ${v} (직원 ${counts.employees}건, 정원 ${counts.plans}건, 채용 ${counts.recruitment}건)`);
- if(changed)alert(`기준정보 명칭 변경을 요청했습니다.\n직원 ${counts.employees}명 / 정원 ${counts.plans}건 / 채용 ${counts.recruitment}건이 현재 화면 자료에 반영되었습니다.\n\n상단 [공동 DB 저장 완료] 표시를 확인한 뒤 [공유 데이터 다시 불러오기]로 서버 반영 여부를 검증하세요.`);
+ if(changed)alert(`기준정보 명칭 변경을 요청했습니다.\n직원 ${counts.employees}명 / 정원 ${counts.plans}건 / 채용 ${counts.recruitment}건\n조직도 연결 설정 ${counts.orgChart?.movedEntries||0}건을 새 명칭으로 옮겼습니다.\n\n상단 [공동 DB 저장 완료] 표시를 확인한 뒤 [공유 데이터 다시 불러오기]로 서버 반영 여부를 검증하세요.`);
  }else{master().push(next);closeModal();commit('기준정보 추가',`${TYPES[t]} / ${v}`);}};
 }
 const nav=document.querySelector('.navs'),anchor=nav?.querySelector('[data-view="employees"]');if(anchor){anchor.insertAdjacentHTML('afterend','<button class="nav" data-view="master">▤ 기준정보 관리</button>');nav.querySelector('[data-view="master"]').addEventListener('click',()=>setView('master'));}
@@ -10782,4 +10930,57 @@ addButtons();
 })();
 </script>
 
+<style id="hrOrgChartR27RecoveryStyle">.hr-oc-r27-recovery{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:11px 14px;margin:6px 0 14px;border:1px solid #cad9e8;background:#f7faff;border-radius:9px;color:#244261}
+.hr-oc-r27-recovery>div{flex:1;min-width:250px}
+.hr-oc-r27-recovery b{font-size:13px}
+.hr-oc-r27-recovery .hint{font-size:11.5px;line-height:1.5;margin-top:4px}
+</style>
+<script id="hrOrgChartR27RecoveryScript">
+(function(){
+'use strict';
+const PAGE='departmentOrgChart',s=x=>String(x??'').trim();
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const selected=()=>window.__hrOrgChart?.getSelected?.()||{};
+const engine=()=>window.__hrOrgChartRenameR27;
+function available(){const unit=selected();return engine()?.key([unit.corporation,unit.headquarters,unit.department])||'';}
+function renderRecovery(){
+ if(typeof view==='undefined'||view!==PAGE||!window.__hrCloudConnected?.())return;
+ const page=document.getElementById('hrOcPage');if(!page)return;
+ page.querySelector('#hrOcR27RecoveryBar')?.remove();
+ const k=available(),options=engine()?.candidates(db,k)||[];
+ const bar=document.createElement('div');bar.id='hrOcR27RecoveryBar';bar.className='hr-oc-r27-recovery';
+ if(options.length){
+  bar.innerHTML=`<div><b>이전 명칭으로 저장된 조직도 후보 ${options.length}개 발견</b><div class="hint">현재 부서의 조직도 설정이 보이지 않는다면 이전 명칭을 확인하여 복구할 수 있습니다. 다른 조직의 설정은 자동으로 합치지 않습니다.</div></div><button type="button" class="btn" id="hrOcR27RecoverBtn">이전 조직도 확인·복구</button>`;
+ }else if(!db.settings?.orgChartHierarchyV2?.[k]&&!db.settings?.orgChartHierarchyV1?.[k]){
+  bar.innerHTML='<div><b>저장된 조직라인이 보이지 않나요?</b><div class="hint">조직명 변경 후 이전 저장 위치를 확인할 수 있습니다. 후보가 없으면 복구할 자료가 확인되지 않은 상태입니다.</div></div><button type="button" class="btn" id="hrOcR27RecoverBtn">이전 조직도 검색</button>';
+ }else return;
+ page.querySelector('.hr-oc-filter')?.insertAdjacentElement('afterend',bar);
+}
+document.addEventListener('click',ev=>{
+ const trigger=ev.target.closest('#hrOcR27RecoverBtn');if(!trigger||view!==PAGE)return;
+ ev.preventDefault();
+ if(!window.__hrCloudConnected?.()||(window.__hrMonthCloud?.ready&&!window.__hrMonthCloud.ready()))return alert('공동 DB 저장·동기화가 완료된 후 다시 확인해 주세요.');
+ const k=available(),options=engine()?.candidates(db,k)||[];
+ if(!options.length)return alert('이 부서로 복구할 수 있는 이전 명칭의 조직도 설정이 발견되지 않았습니다. 명칭 변경 전 최신 백업이 있는지 확인해 주세요.');
+ const choices=options.map((x,i)=>`${i+1}. ${x.oldKey.split('\u241f').join(' / ')} (${x.match==='confirmed'?'변경 이력 확인':'확인 필요'}, 설정 ${x.quantity}건)`).join('\n');
+ let picked=0;
+ if(options.length>1){
+  const input=prompt(`복구하려는 이전 조직을 선택해 주세요.\n\n${choices}\n\n번호 입력`, '1');
+  if(input===null)return;const n=Number(input);if(!Number.isInteger(n)||n<1||n>options.length)return alert('올바른 후보 번호를 선택해 주세요.');picked=n-1;
+ }
+ const selectedOption=options[picked];const oldLabel=selectedOption.oldKey.split('\u241f').join(' / '),newLabel=k.split('\u241f').join(' / ');
+ if(!confirm(`기존 조직도 설정을 다음 명칭으로 옮기시겠습니까?\n\n이전: ${oldLabel}\n변경: ${newLabel}\n\n직원 소속과 저장된 계층·책임자 배정은 변경하지 않고 기존 조직도 설정의 저장 위치만 옮깁니다.\n\n후보 일치 여부: ${selectedOption.match==='confirmed'?'변경 이력 확인':'사용자 확인 필요'}`))return;
+ const before=JSON.parse(JSON.stringify(db.settings||{}));
+ try{
+  const result=engine().recover(db,selectedOption.oldKey,k);
+  commit('조직도 이전 명칭 설정 복구',`${oldLabel} → ${newLabel} / ${result.movedEntries}건`);
+  alert(`이전 명칭의 조직도 설정 ${result.movedEntries}건을 옮겼습니다. 상단 공동 DB 저장 완료 후 다시 불러와 확인하세요.`);
+ }catch(err){db.settings=before;alert(`설정을 옮기지 않았습니다. ${s(err?.message||err)}`);}
+});
+const previous=render;
+render=function(){const res=previous.apply(this,arguments);renderRecovery();return res;};
+window.__hrOrgChartR27Recovery={renderRecovery,version:'R27'};
+})();
+
+</script>
 </body></html>
