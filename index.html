@@ -10983,4 +10983,276 @@ window.__hrOrgChartR27Recovery={renderRecovery,version:'R27'};
 })();
 
 </script>
+<style id="hrOrgChartR28RoleSyncStyle">
+/* R28: status-only guidance for role changes, transfers and ambiguous leaders. */
+#hrOcPage .hr-oc-r28-status{border:1px solid #d8e1ed;background:#f8faff;border-radius:9px;padding:11px 13px;margin:9px 0 14px;color:#304c6a}
+#hrOcPage .hr-oc-r28-status strong{font-size:13px;line-height:1.45}
+#hrOcPage .hr-oc-r28-status p{margin:5px 0 0;font-size:12px;line-height:1.55}
+#hrOcPage .hr-oc-r28-status button{margin-top:9px}
+#hrOcBoard .hr-oc-r28-node-warning{display:inline-block!important;flex:0 0 auto;margin-left:auto;padding:3px 6px!important;border:1px solid #dfc57a!important;border-radius:5px;background:#fff9e6!important;color:#735b25!important;font-size:10.5px!important;font-weight:750!important;line-height:1.2!important;white-space:nowrap}
+#hrOcBoard .hr-oc-r11-title:has(>.hr-oc-r28-node-warning){flex-wrap:wrap;row-gap:4px}
+#hrOcPrintSheet .hr-oc-r28-print-warning{display:inline-block!important;color:#815e21!important;font-size:9px!important;margin-left:4px;font-weight:700!important}
+@media print{body.hr-oc-printing #hrOcPage .hr-oc-r28-status{display:none!important}}
+</style>
+<script id="hrOrgChartR28RoleSyncScript">
+(function(){
+'use strict';
+const PAGE='departmentOrgChart',SEP='\u241f';
+const S=x=>String(x??'').trim();
+const esc=x=>S(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const roleRe=/그룹장|파트장|라인장/;
+const isLeaderRole=x=>roleRe.test(S(x));
+const unitOf=e=>[S(e?.corporation),S(e?.headquarters),S(e?.department)].join(SEP);
+const alive=e=>e&&S(e.status)!=='퇴사';
+const personnel=()=>Array.isArray(db.employees)?db.employees:[];
+const settings=()=>{db.settings??={};return db.settings;};
+const selected=()=>window.__hrOrgChart?.getSelected?.()||{};
+const currentKey=()=>unitOf(selected());
+const cloudReady=()=>Boolean(window.__hrCloudConnected?.()&&(!window.__hrMonthCloud?.ready||window.__hrMonthCloud.ready()));
+const clone=v=>JSON.parse(JSON.stringify(v));
+function snapshot(data){const map=new Map();for(const e of (Array.isArray(data?.employees)?data.employees:[])){
+ const no=S(e.employee_no);if(!no)continue;
+ map.set(no,{unit:unitOf(e),role:S(e.field_leader_role),status:S(e.status)});
+}return map;}
+let trackedDb=db, priorPeople=snapshot(db),busy=false,inCommit=false,lastResult={moved:0,changed:0,autofilled:0,review:0};
+function takeSnapshot(){trackedDb=db;priorPeople=snapshot(db);}
+function departmentStaff(k){return personnel().filter(e=>alive(e)&&unitOf(e)===k);}
+function reviewBucket(){const s=settings();if(!s.orgChartRoleReviewV1||typeof s.orgChartRoleReviewV1!=='object')s.orgChartRoleReviewV1={};return s.orgChartRoleReviewV1;}
+function currentReview(k){const entry=db.settings?.orgChartRoleReviewV1?.[k];return entry&&typeof entry==='object'&&!Array.isArray(entry)?entry:{};}
+function writeReview(k,id,reason){if(!id)return;const bucket=reviewBucket();bucket[k]??={};bucket[k][id]={reason,updatedAt:new Date().toISOString()};}
+function clearReview(k,id){const bucket=db.settings?.orgChartRoleReviewV1?.[k];if(!bucket)return;delete bucket[id];if(!Object.keys(bucket).length)delete db.settings.orgChartRoleReviewV1[k];}
+function pending(){const s=settings();s.orgChartTransferPendingV1??={};return s.orgChartTransferPendingV1;}
+function configuredTree(k){const conf=db.settings?.orgChartHierarchyV2?.[k];return conf&&Array.isArray(conf.nodes)?conf:null;}
+function legacyTree(k){const conf=db.settings?.orgChartHierarchyV1?.[k];return conf&&Array.isArray(conf.parents)?conf:null;}
+function assignedNode(conf,no){if(!conf)return '';const explicit=conf.nodes.find(n=>S(n.leaderNo)===no);return S(explicit?.id||conf.assignments?.[no]);}
+function getCandidates(k,conf,nodeId){const people=departmentStaff(k);const numbers=new Set();
+ for(const e of people){const no=S(e.employee_no);if(assignedNode(conf,no)===nodeId&&isLeaderRole(e.field_leader_role))numbers.add(no);}
+ return [...numbers];}
+function getLegacyCandidates(k,conf,parentId){const people=departmentStaff(k);return people.filter(e=>S(conf.assignments?.[S(e.employee_no)]?.parentId)===parentId&&isLeaderRole(e.field_leader_role)).map(e=>S(e.employee_no));}
+function removeStaleUnit(no,k,affected){
+ const conf=configuredTree(k);
+ if(conf){
+  let touched=false;
+  for(const n of conf.nodes){if(S(n.leaderNo)===no){n.leaderNo='';affected.add(k+SEP+S(n.id));touched=true;}}
+  if(Object.prototype.hasOwnProperty.call(conf.assignments||{},no)){delete conf.assignments[no];touched=true;}
+  if(touched)lastResult.changed++;
+ }
+ const old=legacyTree(k);
+ if(old?.assignments&&Object.prototype.hasOwnProperty.call(old.assignments,no)){
+  if(old.assignments[no]?.top)affected.add(k+SEP+S(old.assignments[no].parentId));
+  delete old.assignments[no];lastResult.changed++;
+ }
+}
+function removeOrphanOverrides(no,oldKey){
+ const sets=db.settings||{};
+ for(const field of ['orgChartTaskAssignmentsV1','orgChartDisplayOverridesV1']){
+  const entry=sets[field]?.[no];if(entry&&S(entry.unitKey)===oldKey)delete sets[field][no];
+ }
+}
+function clearStaleRoleOverride(no,k){
+ const entry=db.settings?.orgChartDisplayOverridesV1?.[no];
+ if(entry&&S(entry.unitKey)===k&&S(entry.role)){
+  delete entry.role;
+  if(!S(entry.rank)&&!S(entry.note))delete db.settings.orgChartDisplayOverridesV1[no];
+ }
+}
+function markAffected(affected,k,id){if(id)affected.add(k+SEP+id);}
+function applyRoleChange(no,k,previous,now,affected){
+ const conf=configuredTree(k);
+ if(conf){
+  const nodeId=assignedNode(conf,no);
+  const node=conf.nodes.find(n=>S(n.id)===nodeId);
+  if(!node)return;
+  markAffected(affected,k,nodeId);
+  // Demotion only clears a leader slot when the employee was actually responsible.
+  if(isLeaderRole(previous)&&!isLeaderRole(now)&&S(node.leaderNo)===no){node.leaderNo='';lastResult.changed++;}
+  return;
+ }
+ const old=legacyTree(k),entry=old?.assignments?.[no];
+ if(entry?.parentId){
+  const nodeId=S(entry.parentId);markAffected(affected,k,nodeId);
+  if(isLeaderRole(previous)&&!isLeaderRole(now)&&entry.top){entry.top=false;lastResult.changed++;}
+ }
+}
+function reconcileNode(k,nodeId){
+ const conf=configuredTree(k),c=conf?.nodes?.find(n=>S(n.id)===nodeId);
+ if(c){
+  const current=S(c.leaderNo),valid=departmentStaff(k).some(e=>S(e.employee_no)===current);
+  if(current&&!valid){c.leaderNo='';lastResult.changed++;}
+  const candidates=getCandidates(k,conf,nodeId);
+  const manual=S(c.leaderNo);
+  if(!manual&&candidates.length===1){
+    c.leaderNo=candidates[0];conf.assignments??={};conf.assignments[candidates[0]]=nodeId;
+    lastResult.autofilled++;lastResult.changed++;
+    clearReview(k,nodeId);
+  }else if(candidates.length>1||(manual&&candidates.some(no=>no!==manual))){
+    writeReview(k,nodeId,'multiple');lastResult.review++;
+  }else if(!manual){writeReview(k,nodeId,'vacant');lastResult.review++;}
+  else clearReview(k,nodeId);
+  return;
+ }
+ const legacy=legacyTree(k);
+ if(legacy){
+  const holders=Object.entries(legacy.assignments||{}).filter(([no,a])=>S(a?.parentId)===nodeId&&a?.top&&departmentStaff(k).some(e=>S(e.employee_no)===no));
+  const candidates=getLegacyCandidates(k,legacy,nodeId);
+  if(!holders.length&&candidates.length===1){const a=legacy.assignments[candidates[0]];if(a){a.top=true;lastResult.autofilled++;lastResult.changed++;clearReview(k,nodeId);}}
+  else if(holders.length>1||candidates.length>1){writeReview(k,nodeId,'multiple');lastResult.review++;}
+  else if(!holders.length){writeReview(k,nodeId,'vacant');lastResult.review++;}
+  else clearReview(k,nodeId);
+ }
+}
+function refreshReviewState(){
+ // A manually saved hierarchy can resolve previously reported vacancies/conflicts.
+ for(const [k,issues] of Object.entries(db.settings?.orgChartRoleReviewV1||{})){
+  const conf=configuredTree(k),leg=legacyTree(k);
+  for(const id of Object.keys(issues||{})){
+   if(conf){const n=conf.nodes.find(v=>S(v.id)===id);if(!n){clearReview(k,id);continue;}
+    const candidates=getCandidates(k,conf,id),leader=S(n.leaderNo);
+    if(leader&&departmentStaff(k).some(e=>S(e.employee_no)===leader)&&candidates.length<=1)clearReview(k,id);
+   }else if(leg){const parent=leg.parents.find(p=>S(p.id)===id);if(!parent){clearReview(k,id);continue;}
+    const holders=Object.entries(leg.assignments||{}).filter(([no,a])=>S(a?.parentId)===id&&a.top&&departmentStaff(k).some(e=>S(e.employee_no)===no));
+    if(holders.length===1&&getLegacyCandidates(k,leg,id).length<=1)clearReview(k,id);
+   }else clearReview(k,id);
+  }
+ }
+ for(const [no,p] of Object.entries(db.settings?.orgChartTransferPendingV1||{})){
+  const e=personnel().find(x=>S(x.employee_no)===no);
+  if(!alive(e)||unitOf(e)!==S(p.unitKey)){delete db.settings.orgChartTransferPendingV1[no];continue;}
+  const key=unitOf(e),conf=configuredTree(key),leg=legacyTree(key);
+  if(conf&&(Boolean(conf.assignments?.[no])||conf.nodes.some(n=>S(n.leaderNo)===no)))delete db.settings.orgChartTransferPendingV1[no];
+  if(!conf&&leg?.assignments?.[no]?.parentId)delete db.settings.orgChartTransferPendingV1[no];
+ }
+}
+function reconcile(action){
+ lastResult={moved:0,changed:0,autofilled:0,review:0};
+ if(busy)return lastResult;busy=true;
+ try{
+  const rename=/기준정보|명칭 변경|이전 명칭 설정 복구/.test(S(action));
+  const affected=new Set(),before=priorPeople,after=snapshot(db);
+  if(!rename){
+   // Phase one: leave former departments and clear demoted responsibility slots.
+   for(const [no,was] of before){const now=after.get(no);if(!now)continue;
+    const moved=was.unit!==now.unit&&was.unit.split(SEP).every(Boolean)&&now.unit.split(SEP).every(Boolean);
+    const left=was.status!=='퇴사'&&now.status==='퇴사';
+    if(moved||left){
+     for(const k of new Set(moved?[was.unit,now.unit]:[was.unit]))removeStaleUnit(no,k,affected);
+     if(moved){removeOrphanOverrides(no,was.unit);pending()[no]={unitKey:now.unit,fromKey:was.unit,changedAt:new Date().toISOString()};lastResult.moved++;}
+    }
+    if(!moved&&was.role!==now.role){clearStaleRoleOverride(no,now.unit);applyRoleChange(no,now.unit,was.role,now.role,affected);}
+   }
+   // Phase two: single eligible successor takes a vacant position; ambiguous cases require review.
+   for(const composite of affected){const parts=composite.split(SEP);if(parts.length!==4)continue;
+    const k=parts.slice(0,3).join(SEP),id=parts[3];reconcileNode(k,id);
+   }
+  }
+  refreshReviewState();
+ }finally{takeSnapshot();busy=false;}
+ return {...lastResult};
+}
+function issues(k){
+ const result=[],conf=configuredTree(k),staff=departmentStaff(k),known=new Map(staff.map(e=>[S(e.employee_no),e]));
+ if(conf){for(const n of conf.nodes){const id=S(n.id),leader=S(n.leaderNo),candidates=getCandidates(k,conf,id),review=currentReview(k)[id];
+   if(candidates.length>1||(leader&&candidates.some(no=>no!==leader)))result.push({nodeId:id,name:S(n.name),reason:'multiple'});
+   else if(review?.reason==='vacant'&&!leader)result.push({nodeId:id,name:S(n.name),reason:'vacant'});
+   else if(leader&&!known.has(leader))result.push({nodeId:id,name:S(n.name),reason:'vacant'});
+   else if(review?.reason==='multiple'&&leader&&candidates.length>1)result.push({nodeId:id,name:S(n.name),reason:'multiple'});
+ }}else{
+  const legacy=legacyTree(k);for(const p of legacy?.parents||[]){const id=S(p.id),review=currentReview(k)[id],candidates=getLegacyCandidates(k,legacy,id);
+   if(candidates.length>1)result.push({nodeId:id,name:S(p.name),reason:'multiple'});
+   else if(review?.reason==='vacant'&&!Object.values(legacy.assignments||{}).some(a=>S(a.parentId)===id&&a.top))result.push({nodeId:id,name:S(p.name),reason:'vacant'});
+  }
+ }
+ const unassigned=staff.filter(e=>isLeaderRole(e.field_leader_role)&&!(conf?(Boolean(conf.assignments?.[S(e.employee_no)])||conf.nodes.some(n=>S(n.leaderNo)===S(e.employee_no))):Boolean(legacyTree(k)?.assignments?.[S(e.employee_no)]?.parentId))).length;
+ const pendingCount=staff.filter(e=>S(db.settings?.orgChartTransferPendingV1?.[S(e.employee_no)]?.unitKey)===k).length;
+ return {nodes:result,unassigned,pendingCount};
+}
+function decorate(){
+ if(view!==PAGE)return;
+ const board=document.getElementById('hrOcBoard'),page=document.getElementById('hrOcPage');
+ if(!board||!page)return;
+ const k=currentKey(),state=issues(k);
+ page.querySelector('#hrOcR28Status')?.remove();
+ board.querySelectorAll('.hr-oc-r28-node-warning').forEach(el=>el.remove());
+ const names=new Map(state.nodes.map(v=>[v.nodeId,v]));
+ for(const node of board.querySelectorAll('.hr-oc-r11-node[data-oc-parent]')){
+  const problem=names.get(S(node.dataset.ocParent));if(!problem)continue;
+  const heading=node.querySelector(':scope > .hr-oc-r11-title');if(!heading)continue;
+  const chip=document.createElement('span');chip.className='hr-oc-r28-node-warning';chip.textContent=problem.reason==='multiple'?'책임자 중복 확인':'책임자 확인 필요';heading.append(chip);
+ }
+ const summary=state.nodes.length+state.unassigned+state.pendingCount;
+ if(!summary)return;
+ const lines=[];
+ if(state.nodes.length)lines.push(`책임자 검토가 필요한 조직라인 ${state.nodes.length}개`);
+ if(state.unassigned)lines.push(`소속 라인이 정해지지 않은 관리자 ${state.unassigned}명`);
+ if(state.pendingCount)lines.push(`부서 이동 후 조직라인 미배정 ${state.pendingCount}명`);
+ const panel=document.createElement('section');panel.id='hrOcR28Status';panel.className='hr-oc-r28-status';
+ panel.innerHTML=`<strong>조직도 책임자·배정 확인</strong><p>${esc(lines.join(' · '))}</p><p>명확한 책임자는 자동 연결됩니다. 책임자 후보가 중복되거나 새 부서에 조직라인이 지정되지 않은 경우에는 자동으로 다른 위치로 옮기지 않습니다.</p><button type="button" id="hrOcR28OpenManager" class="btn tiny">조직라인·책임자 확인</button>`;
+ const bar=page.querySelector('#hrOcR27RecoveryBar')||page.querySelector('.hr-oc-filter');
+ if(bar)bar.insertAdjacentElement('afterend',panel);else board.before(panel);
+}
+async function printDecorate(){
+ const sheet=document.getElementById('hrOcPrintSheet');if(!sheet||view!==PAGE)return;
+ const byId=new Map(issues(currentKey()).nodes.map(v=>[v.nodeId,v]));
+ for(const node of sheet.querySelectorAll('.hr-oc-r18-node[data-r18-node]')){
+  const warn=byId.get(S(node.dataset.r18Node));if(!warn)continue;
+  const head=node.querySelector(':scope > .hr-oc-r18-heading');if(!head||head.querySelector('.hr-oc-r28-print-warning'))continue;
+  const span=document.createElement('span');span.className='hr-oc-r28-print-warning';span.textContent='책임자 확인 필요';head.appendChild(span);
+ }
+}
+const oldCommit=commit;
+commit=function(action,detail){
+ if(db!==trackedDb)takeSnapshot();else reconcile(action);
+ inCommit=true;
+ try{return oldCommit.apply(this,arguments);}finally{inCommit=false;}
+};
+const oldSave=save;
+save=function(){if(db!==trackedDb)takeSnapshot();else if(!busy&&!inCommit)reconcile('직접 저장');return oldSave.apply(this,arguments);};
+const renameEngine=window.__hrOrgChartRenameR27;
+if(renameEngine){
+ const oldMigrate=renameEngine.migrate, oldRecover=renameEngine.recover;
+ function metadataPairs(before,after){
+  const out=new Map(),keys=new Set(Object.keys(db.settings?.orgChartRoleReviewV1||{}));
+  for(const item of Object.values(db.settings?.orgChartTransferPendingV1||{})){
+   if(item?.unitKey)keys.add(S(item.unitKey));if(item?.fromKey)keys.add(S(item.fromKey));
+  }
+  for(const k of keys){const next=renameEngine.rewrite(k,before,after);if(next&&next!==k)out.set(k,next);}
+  return [...out].map(([oldKey,newKey])=>({oldKey,newKey}));
+ }
+ function transferMetadata(paths){
+  const map=db.settings?.orgChartRoleReviewV1;
+  for(const {oldKey,newKey} of paths){
+   if(!map||!Object.prototype.hasOwnProperty.call(map,oldKey))continue;
+   if(Object.prototype.hasOwnProperty.call(map,newKey)&&JSON.stringify(map[newKey])!==JSON.stringify(map[oldKey]))throw Error('새 조직명에 책임자 확인 상태가 이미 있어 이동을 중단했습니다.');
+  }
+  for(const {oldKey,newKey} of paths){if(map&&Object.prototype.hasOwnProperty.call(map,oldKey)){map[newKey]=map[oldKey];delete map[oldKey];}}
+  for(const entry of Object.values(db.settings?.orgChartTransferPendingV1||{})){
+   for(const {oldKey,newKey} of paths){if(entry.unitKey===oldKey)entry.unitKey=newKey;if(entry.fromKey===oldKey)entry.fromKey=newKey;}
+  }
+ }
+ renameEngine.migrate=function(data,before,after){
+  const extra=metadataPairs(before,after),ordinary=renameEngine.collect(data.settings,before,after);
+  const all=new Map([...ordinary,...extra].map(x=>[x.oldKey,x.newKey]));
+  const paths=[...all].map(([oldKey,newKey])=>({oldKey,newKey}));
+  const map=data.settings?.orgChartRoleReviewV1;
+  for(const {oldKey,newKey} of paths)if(map?.[oldKey]&&map?.[newKey]&&JSON.stringify(map[oldKey])!==JSON.stringify(map[newKey]))throw Error('책임자 확인 기록이 중복되어 자동 이동하지 않았습니다.');
+  const result=oldMigrate.apply(this,arguments);transferMetadata(paths);return result;
+ };
+ renameEngine.recover=function(data,oldKey,newKey){
+  const map=data.settings?.orgChartRoleReviewV1;
+  if(map?.[oldKey]&&map?.[newKey]&&JSON.stringify(map[oldKey])!==JSON.stringify(map[newKey]))throw Error('책임자 확인 기록이 중복돼 복구하지 않았습니다.');
+  const result=oldRecover.apply(this,arguments);transferMetadata([{oldKey,newKey}]);return result;
+ };
+}
+const oldRender=render;
+render=function(){if(db!==trackedDb)takeSnapshot();const r=oldRender.apply(this,arguments);decorate();return r;};
+const oldPrint=window.__hrOrgChartR10?.preparePrint;
+async function preparePrint(){const ok=typeof oldPrint==='function'?await oldPrint.apply(this,arguments):false;if(ok)await printDecorate();return ok;}
+for(const lib of ['__hrOrgChartR10','__hrOrgChartR11','__hrOrgChartR18','__hrOrgChartR20','__hrOrgChartR21','__hrOrgChartR22','__hrOrgChartR23','__hrOrgChartR24','__hrOrgChartR25','__hrOrgChartR26'])if(window[lib])window[lib].preparePrint=preparePrint;
+document.addEventListener('click',ev=>{if(!ev.target.closest('#hrOcR28OpenManager'))return;ev.preventDefault();
+ const details=document.getElementById('hrOcR11Manager')||document.getElementById('hrOcR10Manager');if(details){details.open=true;details.scrollIntoView({block:'start',behavior:'smooth'});}else alert('이 부서의 조직라인을 먼저 등록해 주세요.');
+});
+window.__hrOrgChartR28={version:'R28',reconcile,issues,decorate,isLeaderRole,unitOf,refreshSnapshot:takeSnapshot,lastResult:()=>({...lastResult}),preparePrint};
+})();
+</script>
+
 </body></html>
