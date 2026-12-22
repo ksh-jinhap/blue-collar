@@ -10562,4 +10562,224 @@ addButtons();
 })();
 </script>
 
+<style id="hrOrgChartR26UniformPrintStyle">
+/* R26: only the A3 print canvas. Keep live organization-chart screens unchanged. */
+#hrOcPrintSheet.hr-oc-r26-uniform{
+ --r26-card-width:176px;--r26-card-height:70px;
+}
+#hrOcPrintSheet.hr-oc-r26-uniform :is(.hr-oc-r18-card,.hr-oc-r12-card,.hr-oc-r10-print-card){
+ box-sizing:border-box!important;
+ flex:0 0 var(--r26-card-width)!important;
+ width:var(--r26-card-width)!important;
+ min-width:var(--r26-card-width)!important;
+ max-width:var(--r26-card-width)!important;
+ height:var(--r26-card-height)!important;
+ min-height:var(--r26-card-height)!important;
+ max-height:var(--r26-card-height)!important;
+ padding:5px 6px!important;
+ margin:0!important;
+ display:flex!important;
+ gap:6px!important;
+ align-items:flex-start!important;
+ overflow:visible!important;
+ background:#fff!important;
+ border:1px solid #cbd6e3!important;
+ border-radius:5px!important;
+ box-shadow:none!important;
+ break-inside:avoid!important;
+}
+#hrOcPrintSheet.hr-oc-r26-uniform :is(.hr-oc-r18-card.leader,.hr-oc-r12-card.leader,.hr-oc-r10-print-card.leader,.hr-oc-r19-role-holder){
+ border:2px solid #d9a52c!important;
+ background:#fffdf7!important;
+}
+#hrOcPrintSheet.hr-oc-r26-uniform :is(.hr-oc-r18-card,.hr-oc-r12-card,.hr-oc-r10-print-card) :is(img,.no-photo){
+ box-sizing:border-box!important;
+ flex:0 0 34px!important;width:34px!important;height:47px!important;
+ max-width:34px!important;max-height:47px!important;
+ object-fit:contain!important;border-radius:3px!important;
+}
+#hrOcPrintSheet.hr-oc-r26-uniform :is(.hr-oc-r18-card-info,.hr-oc-r12-card-info,.hr-oc-r10-print-card-info){
+ flex:1 1 auto!important;min-width:0!important;max-width:none!important;
+ width:auto!important;
+ font-size:var(--r26-info-size,9.4px)!important;
+ line-height:1.18!important;
+ overflow:visible!important;
+ overflow-wrap:anywhere!important;
+ word-break:break-word!important;
+}
+#hrOcPrintSheet.hr-oc-r26-uniform :is(.hr-oc-r18-card-info,.hr-oc-r12-card-info,.hr-oc-r10-print-card-info)>div{
+ display:block!important;white-space:normal!important;
+ overflow:visible!important;text-overflow:clip!important;
+ overflow-wrap:anywhere!important;line-height:1.18!important;
+}
+#hrOcPrintSheet.hr-oc-r26-uniform :is(.hr-oc-r18-card-info,.hr-oc-r12-card-info,.hr-oc-r10-print-card-info) :is(.name,.first){
+ font-size:var(--r26-name-size,10.1px)!important;
+ line-height:1.2!important;
+ font-weight:800!important;
+}
+#hrOcPrintSheet.hr-oc-r26-uniform :is(.hr-oc-r18-card-info,.hr-oc-r12-card-info,.hr-oc-r10-print-card-info) :is(.detail,.sub,.task,.work){
+ font-size:var(--r26-detail-size,9px)!important;line-height:1.17!important;
+}
+#hrOcPrintSheet.hr-oc-r26-uniform :is(.hr-oc-r18-people,.hr-oc-r18-unassigned-groups,.hr-oc-r12-members,.hr-oc-r11-print-members,.hr-oc-r10-print-cards){
+ display:flex!important;flex-wrap:wrap!important;gap:5px!important;
+ align-items:flex-start!important;justify-content:flex-start!important;
+ grid-template-columns:none!important;
+ min-width:0!important;box-sizing:border-box!important;
+}
+#hrOcPrintSheet.hr-oc-r26-uniform .hr-oc-r18-leader{min-width:0!important;}
+#hrOcPrintSheet.hr-oc-r26-uniform :is(.hr-oc-r18-node,.hr-oc-r20-child-wrap,.hr-oc-r12-node,.hr-oc-r12-root){min-width:0!important;box-sizing:border-box!important;}
+#hrOcPrintSheet.hr-oc-r26-uniform .hr-oc-r18-unassigned-group{min-width:0!important;flex:1 1 190px!important;}
+@media print{
+ body.hr-oc-printing #hrOcPrintSheet.hr-oc-r26-uniform :is(.hr-oc-r18-card,.hr-oc-r12-card,.hr-oc-r10-print-card){
+ -webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;
+ }
+}
+</style>
+<script id="hrOrgChartR26UniformPrintScript">
+(function(){
+ 'use strict';
+ const WIDTH=176, MIN_TRACK=190, MIN_HEIGHT=70, MAX_HEIGHT=96;
+ const $=id=>document.getElementById(id);
+ const prior=window.__hrOrgChartR25?.preparePrint||window.__hrOrgChartR24?.preparePrint||window.__hrOrgChartR10?.preparePrint;
+ const cardSelector='.hr-oc-r18-card,.hr-oc-r12-card,.hr-oc-r10-print-card';
+ const gridSelector='.hr-oc-r18-roots,.hr-oc-r18-children';
+ const infoSelector='.hr-oc-r18-card-info,.hr-oc-r12-card-info,.hr-oc-r10-print-card-info';
+ const numeric=el=>Math.max(1,el?.getBoundingClientRect().width||el?.clientWidth||1);
+ const countCols=(node)=>{
+  const g=getComputedStyle(node).gridTemplateColumns;
+  return g&&g!=='none'?g.trim().split(/\s+/).length:1;
+ };
+ function improveColumns(content){
+  let changed=0;
+  // Top-down: a parent grid must first be corrected before measuring its descendants.
+  for(let iteration=0;iteration<3;iteration++){
+   let step=0;
+   for(const grid of content.querySelectorAll(gridSelector)){
+    const children=[...grid.children].filter(e=>e.matches('.hr-oc-r18-node,.hr-oc-r20-child-wrap'));
+    if(children.length<2)continue;
+    const styles=getComputedStyle(grid), gap=parseFloat(styles.columnGap)||8;
+    const available=numeric(grid), maxCols=Math.max(1,Math.min(children.length,Math.floor((available+gap)/(MIN_TRACK+gap))));
+    const before=countCols(grid);
+    if(before>maxCols){
+     grid.style.setProperty('grid-template-columns',`repeat(${maxCols},minmax(0,1fr))`,'important');
+     grid.classList.add('hr-oc-r26-reflow');step++;
+    }
+   }
+   changed+=step;if(!step)break;
+  }
+  return changed;
+ }
+ function normalizeFallback(content){
+  for(const grid of content.querySelectorAll('.hr-oc-r12-root-grid')){
+   const elements=[...grid.children].filter(e=>e.matches('.hr-oc-r12-root'));
+   if(elements.length<2)continue;
+   const gap=parseFloat(getComputedStyle(grid).columnGap)||6;
+   const allowed=Math.max(1,Math.floor((numeric(grid)+gap)/(MIN_TRACK+gap)));
+   if(countCols(grid)>allowed)grid.style.setProperty('grid-template-columns',`repeat(${allowed},minmax(0,1fr))`,'important');
+  }
+ }
+ function fitCardTexts(cards,sheet){
+  // All cards on one sheet share the same height; use the tallest actual text, not a fixed text clamp.
+  let maxRequired=MIN_HEIGHT;
+  for(const c of cards){
+   const info=c.querySelector(infoSelector);if(!info)continue;
+   maxRequired=Math.max(maxRequired,Math.ceil(info.scrollHeight+12));
+  }
+  const height=Math.min(MAX_HEIGHT,Math.max(MIN_HEIGHT,maxRequired));
+  sheet.style.setProperty('--r26-card-height',height+'px');
+  let adjusted=0;
+  for(const c of cards){
+   const info=c.querySelector(infoSelector);if(!info)continue;
+   // Exceptionally long labels are reduced locally; card dimensions never change per employee.
+   let font=9.4,name=10.1,detail=9.0;
+   while(info.scrollHeight>height-11&&font>7.3){
+    font=+(font-.35).toFixed(2);name=+(name-.30).toFixed(2);detail=+(detail-.30).toFixed(2);
+    c.style.setProperty('--r26-info-size',font+'px');
+    c.style.setProperty('--r26-name-size',name+'px');
+    c.style.setProperty('--r26-detail-size',detail+'px');adjusted++;
+   }
+  }
+  return {height,adjusted,unfitted:cards.filter(c=>{const info=c.querySelector(infoSelector);return info&&info.scrollHeight>height-8;}).length};
+ }
+ function redraw(content){
+  const board=content.querySelector('.hr-oc-r18-board');if(!board)return;
+  for(const item of board.querySelectorAll(':scope > .hr-oc-r20-line-overlay,:scope > .hr-oc-r21-line-overlay,:scope > .hr-oc-r24-print-overlay'))item.remove();
+  // Recompute SVG against the final branch positions after reflow; do not alter hierarchy.
+  if(window.__hrOrgChartR24?.isTarget?.()){
+   // The precision-only renderer does not expose its connector function; shared R20 engine is safe here.
+   window.__hrOrgChartR20?.drawLinesPrint?.(board);
+  }else if(typeof window.__hrOrgChartR20?.drawLinesPrint==='function'){
+   window.__hrOrgChartR20.drawLinesPrint(board);
+  }
+ }
+ async function preparePrint(){
+  const okay=typeof prior==='function'?await prior.apply(this,arguments):false;
+  if(!okay)return okay;
+  const sheet=$('hrOcPrintSheet'),content=sheet?.querySelector('#hrOcPrintContent');
+  if(!sheet||!content)return okay;
+  const oldStyle=sheet.getAttribute('style');
+  sheet.style.cssText='display:block;position:absolute;left:-10000px;top:0;visibility:hidden;width:400mm;height:277mm;overflow:hidden';
+  const oldTransform=content.style.transform;
+  try{
+   content.style.transform='none';content.style.left='0px';content.style.top='0px';
+   sheet.classList.add('hr-oc-r26-uniform');
+   const cards=[...content.querySelectorAll(cardSelector)];
+   // Preserve one uniform print-card width even when employee text differs.
+   sheet.style.setProperty('--r26-card-width',WIDTH+'px');
+   sheet.style.setProperty('--r26-card-height',MIN_HEIGHT+'px');
+   // The old print engine may leave a tall SVG from the pre-reflow coordinates.
+   // Exclude it before measuring the page, otherwise a short chart can be scaled to 25% unnecessarily.
+   const board=content.querySelector('.hr-oc-r18-board');
+   if(board)board.querySelectorAll('.hr-oc-r20-line-overlay,.hr-oc-r21-line-overlay,.hr-oc-r24-print-overlay').forEach(n=>n.remove());
+   const candidates=[Math.round(content.clientWidth),1800,2100,2400,2700,3000].filter((v,i,a)=>v>=1300&&a.indexOf(v)===i).sort((a,b)=>a-b);
+   const grids=[...content.querySelectorAll(gridSelector+',.hr-oc-r12-root-grid')];
+   const saved=grids.map(g=>g.getAttribute('style'));
+   const targetW=400/25.4*96,targetH=277/25.4*96;
+   let selectedWidth=candidates[0],selectedScale=-1;
+   function setCandidate(width){
+    content.style.width=width+'px';
+    grids.forEach((g,i)=>{if(saved[i]===null)g.removeAttribute('style');else g.setAttribute('style',saved[i]);g.classList.remove('hr-oc-r26-reflow');});
+    const changed=improveColumns(content);
+    normalizeFallback(content);
+    return changed;
+   }
+   for(const width of candidates){
+    setCandidate(width);
+    const w=Math.max(1,content.scrollWidth,content.clientWidth),h=Math.max(1,content.scrollHeight,content.clientHeight);
+    const score=Math.min(1.08,targetW/w,targetH/h)*.978;
+    if(score>selectedScale+.006){selectedScale=score;selectedWidth=width;}
+   }
+   const reflowCount=setCandidate(selectedWidth);
+   const fitted=fitCardTexts(cards,sheet);
+   // Recompute connectors only after the final column count and card size are known.
+   redraw(content);
+   const naturalW=Math.max(1,content.scrollWidth,content.clientWidth);
+   const naturalH=Math.max(1,content.scrollHeight,content.clientHeight);
+   const scale=Math.min(1.08,targetW/naturalW,targetH/naturalH)*.978;
+   content.style.transform=`scale(${scale.toFixed(6)})`;
+   content.style.left=Math.max(0,Math.floor((targetW-naturalW*scale)/2))+'px';
+   content.style.top=Math.max(0,Math.floor((targetH-naturalH*scale)/2))+'px';
+   const nums=cards.map(c=>c.dataset.r12Person||c.querySelector('.no')?.textContent?.trim()||'');
+   const uniques=nums.filter(Boolean);
+   window.__hrOcPrintMetrics={...(window.__hrOcPrintMetrics||{}),version:'R26',uniformCardWidth:WIDTH,uniformCardHeight:fitted.height,
+    totalCards:cards.length,uniqueEmployees:new Set(uniques).size,unfittedText:fitted.unfitted,reflowCount,canvasWidth:selectedWidth,
+    scale,layoutWidth:naturalW,layoutHeight:naturalH,printWidth:targetW,printHeight:targetH,
+    uniformPrintCards:true};
+   return okay;
+  }catch(error){
+   // Printing must remain usable even if an edge-case renderer rejects an adjustment.
+   content.style.transform=oldTransform;
+   throw error;
+  }finally{
+   if(oldStyle===null)sheet.removeAttribute('style');else sheet.setAttribute('style',oldStyle);
+  }
+ }
+ if(window.__hrOrgChartR10)window.__hrOrgChartR10.preparePrint=preparePrint;
+ for(const name of ['R11','R18','R20','R21','R22','R23','R24','R25']){
+  const api=window['__hrOrgChart'+name];if(api)api.preparePrint=preparePrint;
+ }
+ window.__hrOrgChartR26={preparePrint,version:'R26',cardWidth:WIDTH};
+})();
+</script>
+
 </body></html>
