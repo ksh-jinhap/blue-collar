@@ -10429,4 +10429,137 @@ addButtons();
 })();
 </script>
 
+<style id="hrOrgChartR25FactoryFitStyle">
+/* R25: allocate factory width by required children; never allow a nested row to paint into the next factory. */
+@media screen {
+ #hrOcBoard.hr-oc-r25-balanced { overflow-x:auto!important; }
+ #hrOcBoard.hr-oc-r25-balanced>.hr-oc-r11-tree { align-items:start!important; column-gap:14px!important; }
+ #hrOcBoard.hr-oc-r25-balanced>.hr-oc-r11-tree>.hr-oc-r11-node { min-width:0!important; max-width:none!important; box-sizing:border-box!important; }
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-r11-node,
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-r11-children,
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-r11-local,
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-group,
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-members { min-width:0!important; box-sizing:border-box!important; }
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-r11-children.hr-oc-r20-spread {
+   width:100%!important;min-width:0!important;max-width:100%!important;
+   grid-template-columns:repeat(var(--r20-main),minmax(0,1fr)) repeat(var(--r20-aux),minmax(0,.86fr))!important;
+   gap:10px!important; box-sizing:border-box!important;
+ }
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-r11-children.hr-oc-r20-spread>.hr-oc-r11-node {
+   min-width:0!important;max-width:100%!important;width:100%!important;box-sizing:border-box!important;
+ }
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-r11-children:not(.hr-oc-r20-spread){width:100%!important;max-width:100%!important;min-width:0!important;}
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-r11-local>.hr-oc-group {max-width:100%!important;}
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-r11-local .hr-oc-members {grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr))!important;}
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-r11-local .hr-oc-person {max-width:100%!important;box-sizing:border-box!important;}
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-r11-local .hr-oc-person-name,
+ #hrOcBoard.hr-oc-r25-balanced .hr-oc-r11-local .hr-oc-person-rank {overflow-wrap:anywhere!important;}
+}
+/* Print uses the same weighted factory columns without minimum-track overflow. */
+#hrOcPrintSheet .hr-oc-r25-print-balanced {min-width:0!important;box-sizing:border-box!important;}
+#hrOcPrintSheet .hr-oc-r25-print-balanced>.hr-oc-r20-child-wrap,
+#hrOcPrintSheet .hr-oc-r25-print-balanced>.hr-oc-r18-node,
+#hrOcPrintSheet .hr-oc-r25-print-balanced .hr-oc-r18-node {min-width:0!important;box-sizing:border-box!important;}
+#hrOcPrintSheet .hr-oc-r25-print-balanced .hr-oc-r18-children.hr-oc-r20-spread {min-width:0!important;width:100%!important;max-width:100%!important;}
+#hrOcPrintSheet .hr-oc-r25-print-balanced .hr-oc-r18-card {min-width:0!important;max-width:100%!important;}
+</style>
+<script id="hrOrgChartR25FactoryFitScript">
+(function(){
+ 'use strict';
+ const PAGE='departmentOrgChart', $=id=>document.getElementById(id);
+ const s=v=>String(v??'').trim();
+ const priorRender=render;
+ const priorPrepare=window.__hrOrgChartR24?.preparePrint||window.__hrOrgChartR23?.preparePrint||window.__hrOrgChartR10?.preparePrint;
+ const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+ function requiredWidth(node,depth=0){
+   const kids=Array.isArray(node?.children)?node.children:[];
+   if(!kids.length)return 215;
+   const config=window.__hrOrgChartR20?.classify?.(kids);
+   if(config?.split){
+     // Each horizontally distributed sibling needs one compact employee/group-card lane.
+     const cols=config.ordered.length;
+     const leaves=config.ordered.map(ch=>clamp(requiredWidth(ch,depth+1),205,390));
+     return clamp(leaves.reduce((a,b)=>a+b,0)+(cols-1)*10+16,255,2400);
+   }
+   // Ordinary branches already wrap/stack under existing R24 renderer.
+   return clamp(Math.max(265,...kids.map(ch=>Math.min(420,requiredWidth(ch,depth+1))))+12,255,900);
+ }
+ function planFor(roots){
+   const needs=roots.map(n=>clamp(requiredWidth(n),260,2400));
+   const sum=needs.reduce((a,b)=>a+b,0);
+   const max=Math.max(...needs),min=Math.min(...needs);
+   // Touch only multi-factory layouts with materially unequal capacity requirements.
+   return {needs,sum,unequal:roots.length>=2 && max>min*1.35};
+ }
+ function applyScreen(){
+   if(view!==PAGE)return;
+   const board=$('hrOcBoard'),treeEl=board?.querySelector(':scope > .hr-oc-r11-tree');
+   const tree=window.__hrOrgChartR11?.getTree?.();
+   if(!board||!treeEl||!tree?.roots?.length)return;
+   const roots=tree.roots;
+   if(roots.length<2)return;
+   const rootElements=[...treeEl.children].filter(el=>el.matches('.hr-oc-r11-node'));
+   if(rootElements.length!==roots.length)return;
+   const plan=planFor(roots);
+   // A uniform layout is left unchanged when it already fits. When insufficient width,
+   // calculate a minimum for each root; the board scrolls rather than overlapping.
+   const presentWidth=Math.max(1,treeEl.clientWidth-14*(roots.length-1));
+   const unbalanced=plan.unequal||plan.needs.some(n=>n>presentWidth/roots.length+8);
+   if(!unbalanced)return;
+   board.classList.add('hr-oc-r25-balanced');
+   const segments=plan.needs.map(n=>`minmax(${Math.round(n)}px,${(n/Math.min(...plan.needs)).toFixed(3)}fr)`);
+   treeEl.style.setProperty('grid-template-columns',segments.join(' '),'important');
+   treeEl.dataset.r25FactoryWidths=plan.needs.join(',');
+   // Refresh measured connector positions after the new widths are laid out.
+   if(window.__hrOrgChartR21?.redrawScreen) window.__hrOrgChartR21.redrawScreen();
+ }
+ async function preparePrint(){
+   const ok=typeof priorPrepare==='function'?await priorPrepare.apply(this,arguments):false;
+   if(!ok)return ok;
+   const tree=window.__hrOrgChartR11?.getTree?.(),roots=tree?.roots||[];
+   if(roots.length<2)return ok;
+   const plan=planFor(roots);
+   if(!plan.unequal)return ok;
+   const sheet=$('hrOcPrintSheet'),content=sheet?.querySelector('#hrOcPrintContent');
+   const grid=content?.querySelector('.hr-oc-r18-roots');
+   if(!sheet||!content||!grid)return ok;
+   const columns=[...grid.children];
+   if(columns.length!==roots.length)return ok;
+   // A3 layout is one canvas: use proportional column widths, not equal root widths.
+   const prevStyle=sheet.getAttribute('style');
+   sheet.style.cssText='display:block;position:absolute;left:-10000px;top:0;visibility:hidden;width:400mm;height:277mm;overflow:hidden';
+   try{
+     content.style.transform='none';
+     grid.classList.add('hr-oc-r25-print-balanced');
+     const ratios=plan.needs.map(n=>(n/plan.sum*100).toFixed(4)+'%');
+     grid.style.setProperty('grid-template-columns',ratios.join(' '),'important');
+     // Old connector geometry was computed against the pre-rebalance grid.
+     const board=content.querySelector('.hr-oc-r18-board');
+     if(board){
+       board.querySelectorAll(':scope > .hr-oc-r20-line-overlay,:scope > .hr-oc-r21-line-overlay').forEach(n=>n.remove());
+       window.__hrOrgChartR20?.drawLinesPrint?.(board);
+     }
+     const targetW=400/25.4*96,targetH=277/25.4*96;
+     const naturalW=Math.max(1300,content.scrollWidth),naturalH=Math.max(1,content.scrollHeight);
+     const scale=Math.min(targetW/naturalW,targetH/naturalH,1.14)*.980;
+     content.style.transform=`scale(${scale.toFixed(5)})`;
+     content.style.left=Math.max(0,Math.round((targetW-naturalW*scale)/2))+'px';
+     content.style.top=Math.max(0,Math.round((targetH-naturalH*scale)/2))+'px';
+     window.__hrOcPrintMetrics={...(window.__hrOcPrintMetrics||{}),version:'R25',scale,layoutWidth:naturalW,layoutHeight:naturalH,printWidth:targetW,printHeight:targetH,weightedFactoryColumns:true};
+   }finally{if(prevStyle===null)sheet.removeAttribute('style');else sheet.setAttribute('style',prevStyle);}
+   return ok;
+ }
+ render=function(){const result=priorRender.apply(this,arguments);if(view===PAGE)applyScreen();return result;};
+ if(window.__hrOrgChartR10)window.__hrOrgChartR10.preparePrint=preparePrint;
+ if(window.__hrOrgChartR11)window.__hrOrgChartR11.preparePrint=preparePrint;
+ if(window.__hrOrgChartR18)window.__hrOrgChartR18.preparePrint=preparePrint;
+ if(window.__hrOrgChartR20)window.__hrOrgChartR20.preparePrint=preparePrint;
+ if(window.__hrOrgChartR21)window.__hrOrgChartR21.preparePrint=preparePrint;
+ if(window.__hrOrgChartR22)window.__hrOrgChartR22.preparePrint=preparePrint;
+ if(window.__hrOrgChartR23)window.__hrOrgChartR23.preparePrint=preparePrint;
+ if(window.__hrOrgChartR24)window.__hrOrgChartR24.preparePrint=preparePrint;
+ window.__hrOrgChartR25={applyScreen,preparePrint,requiredWidth,planFor,version:'R25'};
+})();
+</script>
+
 </body></html>
