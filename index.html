@@ -488,7 +488,7 @@ async function refreshAuth(){
   status();
  }
 }
-function start(){clearInterval(syncTimer);clearInterval(refreshTimer);syncTimer=setInterval(()=>{autoPoll();window.__hrScheduledAppointmentsR29?.autoApply?.();},POLL_MS);refreshTimer=setInterval(refreshAuth,40*60*1000);queueMicrotask(()=>window.__hrScheduledAppointmentsR29?.autoApply?.());}
+function start(){clearInterval(syncTimer);clearInterval(refreshTimer);syncTimer=setInterval(()=>{autoPoll();window.__hrScheduledAppointmentsR29?.autoApply?.();window.__hrRegularConversionR31?.autoApply?.();},POLL_MS);refreshTimer=setInterval(refreshAuth,40*60*1000);queueMicrotask(()=>{window.__hrScheduledAppointmentsR29?.autoApply?.();window.__hrRegularConversionR31?.autoApply?.();});}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoPoll();});
 async function fetchLatest(force,background=false){
  if(!session||polling||writing||(!force&&restricted))return false;
@@ -525,7 +525,7 @@ async function fetchLatest(force,background=false){
   const latest=rows[0];if(rev===null||Number(latest.revision)!==rev||force){baseline=jsonCopy(latest.data);db=normalize(jsonCopy(baseline));rev=Number(latest.revision);dirty=false;conflict=false;render();}
   lastCloudError='';pollFailures=0;nextProbe=0;return true;
  }catch(e){lastCloudError=e.message;pollFailures++;nextProbe=Date.now()+Math.min(300000,POLL_MS*2**Math.min(pollFailures,4));if(force)alert('불러오기 실패: '+e.message);return false;}
- finally{polling=false;status();queueMicrotask(()=>window.__hrScheduledAppointmentsR29?.autoApply?.());}
+ finally{polling=false;status();queueMicrotask(()=>{window.__hrScheduledAppointmentsR29?.autoApply?.();window.__hrRegularConversionR31?.autoApply?.();});}
 }
 async function push(explicit=false){
  if(writing||conflict||!session||rev===null||(restricted&&!explicit))return;
@@ -1103,7 +1103,7 @@ unionExportObserve.observe(mainContent,{childList:true});
  function tableRows(list){return list.map(e=>`<tr><td>${esc(e.employee_no)}</td><td><button type="button" class="btn tiny" data-interview-id="${esc(String(e.id))}">${esc(e.name)}</button></td><td>${esc(e.corporation)}</td><td>${esc(e.department)}</td><td>${esc(e.position||'')}</td><td>${esc(e.grade||'')}</td><td>${esc(e.hire_date||'')}</td><td><b>${esc(contractEnd(e.hire_date)||'확인 필요')}</b></td><td>${e.scheduled_conversion_date?'전환 예정: '+esc(e.scheduled_conversion_date):esc(category(e))}</td><td><button class="btn tiny primary" data-conversion-id="${esc(String(e.id))}">전환 처리</button></td></tr>`).join('')}
  function conversionView(){const pending=candidates();const total=pending.length;const overdue=pending.filter(e=>category(e)==='계약기간 경과').length;const soon=pending.filter(e=>category(e)==='30일 이내').length;const converted=(db.employees||[]).filter(e=>e.employment_type==='정규직'&&e.conversion_date).sort((a,b)=>String(b.conversion_date).localeCompare(String(a.conversion_date)));
  return `<div class="cards" style="grid-template-columns:repeat(3,minmax(0,1fr))">${card('계약직 전환 대상',total,'퇴사자 제외')}${card('만료 30일 이내',soon,'기준일 포함, 미전환자')}${card('계약기간 경과',overdue,'전환 여부 확인 필요','negative')}</div>
- <div class="notice">계약기간 = <b>입사한 월을 1개월째로 하여 3개월째 마지막 날</b>. 예: 10월 19일 입사 → 12월 31일 만료. 직위 또는 직급이 정확히 <b>‘사원’ 또는 ‘계약직’</b>인 직원만 전환 대상에 포함됩니다. <b>‘사원(생산)’은 제외</b>하며, 고용형태가 정규직으로 확정된 직원도 제외합니다. 과거의 서로 다른 값이 확인되면 직원 수정에서 함께 정정하세요. 정규직 전환일을 미리 등록하면 해당 날짜에 자동으로 정규직 처리됩니다.</div>
+ <div class="notice">계약기간 = <b>입사한 월을 1개월째로 하여 3개월째 마지막 날</b>. 예: 10월 19일 입사 → 12월 31일 만료. 직위 또는 직급이 정확히 <b>‘사원’ 또는 ‘계약직’</b>인 직원만 전환 대상에 포함됩니다. <b>‘사원(생산)’은 제외</b>하며, 고용형태가 정규직으로 확정된 직원도 제외합니다. 과거의 서로 다른 값이 확인되면 직원 수정에서 함께 정정하세요. 정규직 전환일을 미리 등록하면 예정일 전까지 계약직·기존 직위를 유지하고, 예정일 도래 후 정규직과 직위 ‘사원(생산)’이 함께 적용됩니다. 접속된 사용자가 없을 때는 다음 로그인·동기화 후 처리됩니다.</div>
  <section class="panel"><div class="report-head"><h2>계약직 · 정규직 전환 대상 (${fmt(total)}명)</h2><button class="btn" onclick="downloadExcel('정규직전환대상')">대상자 Excel</button></div><div class="tablewrap"><table><thead><tr><th>사번</th><th>성명</th><th>법인</th><th>부서</th><th>직위</th><th>직급</th><th>입사일</th><th>계약 만료일</th><th>구분</th><th>처리</th></tr></thead><tbody>${tableRows(pending)||'<tr><td colspan="10" class="empty">정규직 전환 대상자가 없습니다.</td></tr>'}</tbody></table></div></section>
  <section class="panel"><div class="report-head"><h2>정규직 전환 완료 (${fmt(converted.length)}명)</h2><button type="button" class="btn" onclick="window.hrBulkEstimateRegularDates()">전환일 미기록자 일괄 계산·저장</button></div><div class="hint">실제 전환일은 유지하고, 전환일이 없는 정규직 직원만 입사월 포함 3개월째 말일의 다음 날로 계산해 별도로 저장합니다. 계산일은 실제 확정일이 아닙니다.</div><div class="tablewrap"><table><thead><tr><th>사번</th><th>성명</th><th>법인</th><th>부서</th><th>입사일</th><th>전환일</th><th>수정</th></tr></thead><tbody>${converted.map(e=>`<tr><td>${esc(e.employee_no)}</td><td><button class="btn tiny" data-interview-id="${esc(String(e.id))}">${esc(e.name)}</button></td><td>${esc(e.corporation)}</td><td>${esc(e.department)}</td><td>${esc(e.hire_date||'')}</td><td>${esc(e.conversion_date||'')}</td><td><button class="btn tiny" data-conversion-id="${esc(String(e.id))}">전환일 수정</button></td></tr>`).join('')||'<tr><td colspan="7" class="empty">전환 완료 기록이 없습니다.</td></tr>'}</tbody></table></div></section>`}
  render=function(){if(view===newView){if(typeof session!=='undefined'&&!session){view='cloud';return currentRender()}document.getElementById('heading').textContent=names[newView][0];document.getElementById('subheading').textContent=names[newView][1];document.getElementById('content').innerHTML=conversionView();document.querySelectorAll('#content [data-conversion-id]').forEach(b=>b.addEventListener('click',()=>window.openConversion(b.dataset.conversionId)));document.querySelectorAll('#content [data-interview-id]').forEach(b=>b.addEventListener('click',()=>window.openInterview(b.dataset.interviewId)));document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===newView));return}currentRender()};
@@ -1115,7 +1115,7 @@ unionExportObserve.observe(mainContent,{childList:true});
   const explicit=String(e.employment_type||'').trim();
   const current=explicit==='정규직'?(actual?'정규직 전환':'입사 시 정규직'):(scheduled?'정규직 전환':'계약직');
   const inferred=!['정규직','계약직'].includes(explicit);
-  modal(e.name+' · 고용형태 확인 및 정규직 전환',`<div class="notice">입사일: <b>${esc(e.hire_date||'-')}</b> · 3개월 계약 가정 만료일: <b>${esc(end||'확인 필요')}</b>${inferred?'<br><b>주의: 고용형태가 확정 등록되지 않아 직위·직급으로 계약직을 추정하고 있습니다.</b>':''}</div><div class="formgrid"><label>처리 구분<select id="convType"><option value="계약직">계약직 유지 / 예약 취소</option><option value="정규직 전환">계약직 → 정규직 전환</option><option value="입사 시 정규직">입사 당시부터 정규직 (기존 분류 정정)</option></select></label><label id="convDateLabel">정규직 전환일<input type="date" id="convDate" value="${esc(scheduled||actual)}"></label></div><div class="hint">'정규직 전환' 또는 '입사 시 정규직 정정'을 확정하면 직위·직급이 정확히 '계약직' 또는 '사원'인 경우 '사원(생산)'으로 통일됩니다. 미래 일자는 전환 예정으로만 저장합니다. '입사 당시부터 정규직'은 실제 전환 이력이 없을 때 사용하는 분류 정정이며 전환일을 생성하지 않습니다.</div><div class="modalactions"><button type="button" class="btn" id="convCancel">취소</button><button type="button" class="btn primary" id="convSave">변경 저장</button></div>`);
+  modal(e.name+' · 고용형태 확인 및 정규직 전환',`<div class="notice">입사일: <b>${esc(e.hire_date||'-')}</b> · 3개월 계약 가정 만료일: <b>${esc(end||'확인 필요')}</b>${inferred?'<br><b>주의: 고용형태가 확정 등록되지 않아 직위·직급으로 계약직을 추정하고 있습니다.</b>':''}</div><div class="formgrid"><label>처리 구분<select id="convType"><option value="계약직">계약직 유지 / 예약 취소</option><option value="정규직 전환">계약직 → 정규직 전환</option><option value="입사 시 정규직">입사 당시부터 정규직 (기존 분류 정정)</option></select></label><label id="convDateLabel">정규직 전환일<input type="date" id="convDate" value="${esc(scheduled||actual)}"></label></div><div class="hint">'정규직 전환' 또는 '입사 시 정규직 정정'을 확정하면 직위·직급이 정확히 '계약직' 또는 '사원'인 경우 '사원(생산)'으로 통일됩니다. 미래 일자는 전환 예약만 저장하며, 적용일 전까지 '사원' 직위를 유지합니다. 전환 예정일 당일(한국 시간) 자동으로 정규직 및 '사원(생산)' 직위가 적용됩니다. '입사 당시부터 정규직'은 실제 전환 이력이 없을 때 사용하는 분류 정정이며 전환일을 생성하지 않습니다.</div><div class="modalactions"><button type="button" class="btn" id="convCancel">취소</button><button type="button" class="btn primary" id="convSave">변경 저장</button></div>`);
   const typeEl=document.getElementById('convType');typeEl.value=current;
   const refresh=()=>{document.getElementById('convDateLabel').style.display=typeEl.value==='정규직 전환'?'flex':'none';document.getElementById('convDate').disabled=typeEl.value!=='정규직 전환';};
   typeEl.addEventListener('change',refresh);refresh();
@@ -11391,4 +11391,122 @@ window.__hrOrgChartR28={version:'R28',reconcile,issues,decorate,isLeaderRole,uni
 })();
 
 </script>
+
+<script id="hrScheduledRegularConversionR31">
+/* R31: apply scheduled regular-employee conversions on their effective date.
+   Uses existing shared JSON/CAS save path; no new database tables or external calls. */
+(function(){
+ 'use strict';
+ const S=value=>String(value??'').trim();
+ const LABEL='사원(생산)';
+ const START_LABELS=new Set(['사원','계약직']);
+ const validDay=value=>{
+  const day=S(value);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return false;
+  const d=new Date(day+'T00:00:00Z');
+  return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===day;
+ };
+ function currentDay(){
+  // Match the date policy used by scheduled bulk personnel appointments.
+  if(typeof window.__hrScheduledAppointmentsR29?.currentDay==='function')return window.__hrScheduledAppointmentsR29.currentDay();
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(item=>[item.type,item.value]));
+  return parts.year+'-'+parts.month+'-'+parts.day;
+ }
+ function ready(){
+  const cloud=window.__hrHealthCloud?.();
+  if(!cloud?.ready||cloud.restricted)return false;
+  if(window.__hrMonthCloud?.ready&&!window.__hrMonthCloud.ready())return false;
+  if(document.getElementById('modalWrap')?.classList.contains('open'))return false;
+  if(document.querySelector('.modalwrap.open,[aria-modal="true"]:not([hidden])'))return false;
+  if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return false;
+  return true;
+ }
+ const employees=()=>Array.isArray(db.employees)?db.employees:[];
+ function diagnose(employee,day=currentDay()){
+  const at=S(employee?.scheduled_conversion_date);
+  if(!at)return {state:'none'};
+  if(!validDay(at))return {state:'invalid',reason:'전환 예정일 형식 확인 필요'};
+  if(at>day)return {state:'future',date:at};
+  if(S(employee?.status)==='퇴사')return {state:'blocked',reason:'퇴사 처리된 직원'};
+  if(S(employee?.employment_type)==='정규직')return {state:'blocked',reason:'이미 정규직으로 등록됨 · 중복 전환 확인 필요'};
+  const pos=S(employee?.position);
+  if(!START_LABELS.has(pos)&&pos!==LABEL)return {state:'blocked',reason:'현재 직위 확인 필요'};
+  if(validDay(employee?.scheduled_exit_date)&&S(employee.scheduled_exit_date)<=at)return {state:'blocked',reason:'퇴사 예정일이 전환일과 같거나 빠름'};
+  return {state:'due',date:at};
+ }
+ function pendingReview(){
+  const day=currentDay();
+  return employees().filter(e=>{
+   const state=diagnose(e,day).state;
+   return state==='invalid'||state==='blocked';
+  });
+ }
+ function apply(employee,at){
+  const before={employmentType:S(employee.employment_type),position:S(employee.position),grade:S(employee.grade)};
+  employee.employment_type='정규직';
+  employee.position=LABEL;
+  // Preserve R30's existing promotion from legacy grade labels; do not overwrite T grades.
+  if(START_LABELS.has(before.grade))employee.grade=LABEL;
+  employee.conversion_date=at;
+  delete employee.scheduled_conversion_date;
+  db.history??=[];
+  db.history.unshift({
+   id:typeof uid==='function'?uid():Date.now(),
+   employee_id:employee.id,event_date:at,event_type:'정규직전환',
+   title:'정규직 전환 (예약 자동 적용)',
+   description:[`고용형태: ${before.employmentType||'미확인'} → 정규직`,
+    ...(before.position!==LABEL?[`직위: ${before.position||'-'} → ${LABEL}`]:[]),
+    ...(before.grade!==S(employee.grade)?[`직급: ${before.grade||'-'} → ${employee.grade}`]:[]),
+    '전환 예정일 도래에 따라 자동 적용'].join(' / '),
+   department:employee.department,grade:employee.grade
+  });
+ }
+ let working=false;
+ function autoApply(){
+  if(working||!ready())return {applied:0,review:0,reason:'not-ready'};
+  working=true;
+  let applied=0;
+  try{
+   const day=currentDay();
+   const due=employees().filter(e=>diagnose(e,day).state==='due');
+   if(!due.length)return {applied:0,review:pendingReview().length};
+   for(const employee of due){const at=S(employee.scheduled_conversion_date);apply(employee,at);applied++;}
+   if(applied)commit('정규직 전환 예정일 자동 적용',`${applied}명 · 적용 기준일 ${day}`);
+   return {applied,review:pendingReview().length};
+  }finally{working=false;}
+ }
+ const priorRender=render;
+ render=function(){
+  const result=priorRender.apply(this,arguments);
+  if(view==='conversion'){
+   const content=document.getElementById('content');
+   if(content&&!content.querySelector('#hrR31Review')){
+    const flagged=pendingReview();
+    if(flagged.length){
+     const box=document.createElement('section');box.id='hrR31Review';box.className='panel';
+     box.style.cssText='margin-bottom:12px;border-color:#fbbf24;background:#fffbeb';
+     const title=document.createElement('h2');title.textContent=`전환 예약 확인 필요: ${flagged.length}명`;box.append(title);
+     const notice=document.createElement('p');notice.className='hint';notice.textContent='전환 예약일 또는 현재 직위·고용형태·퇴사 예정 정보가 일치하지 않습니다. 자동으로 덮어쓰지 않았으며 각 직원의 전환 처리를 확인해야 합니다.';box.append(notice);
+     const area=document.createElement('div');area.className='tablewrap';
+     const table=document.createElement('table');
+     const thead=document.createElement('thead');
+     thead.innerHTML='<tr><th>사번</th><th>성명</th><th>전환 예정일</th><th>확인 사유</th><th>확인</th></tr>';
+     table.append(thead);
+     const tbody=document.createElement('tbody');
+     flagged.forEach(employee=>{
+      const tr=document.createElement('tr');
+      [S(employee.employee_no),S(employee.name),S(employee.scheduled_conversion_date),diagnose(employee).reason].forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.append(td);});
+      const td=document.createElement('td'),btn=document.createElement('button');btn.type='button';btn.className='btn tiny';btn.textContent='전환 처리 확인';
+      btn.addEventListener('click',()=>window.openConversion?.(String(employee.id)));td.append(btn);tr.append(td);tbody.append(tr);
+     });
+     table.append(tbody);area.append(table);box.append(area);content.prepend(box);
+    }
+   }
+  }
+  return result;
+ };
+ window.__hrRegularConversionR31={version:'R31',currentDay,validDay,diagnose,autoApply,pendingReview};
+})();
+</script>
+
 </body></html>
