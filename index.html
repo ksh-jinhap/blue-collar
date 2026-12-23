@@ -4743,7 +4743,15 @@ function alertRows(){const all=[];for(const e of live()){
  const schedule=window.__hrOjtInterviewSchedule;
  if(schedule?.eligible(e,day()))for(const stage of schedule.schedule(e,day()))if(stage.days<=30&&!stage.recorded){all.push({id:e.id,kind:'면담예정',date:stage.dueDate,days:stage.days,detail:stage.label+(stage.days>0?' 면담 예정':' 면담 미작성')+' · 멘토: '+(txt(e.mentor_name)||'미지정'),interviewStage:stage.key,interviewLabel:stage.label});}
  if(window.__hrIsSeparateContract?.(e))continue; // 별도 계약기간 관리자는 전환 및 인사 일정 알림에서 제외
- if(employmentType(e)==='계약직'){const end=contractEnd(e.hire_date),n=daysUntil(end);if(n!==null&&n<=30)all.push({id:e.id,kind:'계약 만료',date:end,days:n,detail:'3개월째 말일 기준 · 고용형태 확인 필요'});}
+ // R30: An existing, valid departure schedule supersedes only an already-overdue
+ // estimated contract-end reminder. Keep the scheduled-departure alert intact,
+ // including overdue departure dates requiring confirmation.
+ if(employmentType(e)==='계약직'){
+  const end=contractEnd(e.hire_date),n=daysUntil(end);
+  const hasScheduledDeparture=validDate(e.scheduled_exit_date);
+  if(n!==null&&n<=30&&!(n<0&&hasScheduledDeparture))
+   all.push({id:e.id,kind:'계약 만료',date:end,days:n,detail:'3개월째 말일 기준 · 고용형태 확인 필요'});
+ }
  if(validDate(e.scheduled_conversion_date)){const n=daysUntil(e.scheduled_conversion_date);if(n!==null&&n<=30)all.push({id:e.id,kind:'정규직 전환 예정',date:e.scheduled_conversion_date,days:n,detail:'등록된 전환 예정일'});}
  if(validDate(e.scheduled_exit_date)){const n=daysUntil(e.scheduled_exit_date);if(n!==null&&n<=30)all.push({id:e.id,kind:'퇴사 예정',date:e.scheduled_exit_date,days:n,detail:'등록된 퇴사 예정일'});}
  // 정년예상 알림은 확인 가능한 생년월일의 출생연도만 사용한다.
