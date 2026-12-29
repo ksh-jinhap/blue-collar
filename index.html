@@ -1103,7 +1103,7 @@ unionExportObserve.observe(mainContent,{childList:true});
  function tableRows(list){return list.map(e=>`<tr><td>${esc(e.employee_no)}</td><td><button type="button" class="btn tiny" data-interview-id="${esc(String(e.id))}">${esc(e.name)}</button></td><td>${esc(e.corporation)}</td><td>${esc(e.department)}</td><td>${esc(e.position||'')}</td><td>${esc(e.grade||'')}</td><td>${esc(e.hire_date||'')}</td><td><b>${esc(contractEnd(e.hire_date)||'확인 필요')}</b></td><td>${e.scheduled_conversion_date?'전환 예정: '+esc(e.scheduled_conversion_date):esc(category(e))}</td><td><button class="btn tiny primary" data-conversion-id="${esc(String(e.id))}">전환 처리</button></td></tr>`).join('')}
  function conversionView(){const pending=candidates();const total=pending.length;const overdue=pending.filter(e=>category(e)==='계약기간 경과').length;const soon=pending.filter(e=>category(e)==='30일 이내').length;const converted=(db.employees||[]).filter(e=>e.employment_type==='정규직'&&e.conversion_date).sort((a,b)=>String(b.conversion_date).localeCompare(String(a.conversion_date)));
  return `<div class="cards" style="grid-template-columns:repeat(3,minmax(0,1fr))">${card('계약직 전환 대상',total,'퇴사자 제외')}${card('만료 30일 이내',soon,'기준일 포함, 미전환자')}${card('계약기간 경과',overdue,'전환 여부 확인 필요','negative')}</div>
- <div class="notice">계약기간 = <b>입사한 월을 1개월째로 하여 3개월째 마지막 날</b>. 예: 10월 19일 입사 → 12월 31일 만료. 직위 또는 직급이 정확히 <b>‘사원’ 또는 ‘계약직’</b>인 직원만 전환 대상에 포함됩니다. <b>‘사원(생산)’은 제외</b>하며, 고용형태가 정규직으로 확정된 직원도 제외합니다. 과거의 서로 다른 값이 확인되면 직원 수정에서 함께 정정하세요. 정규직 전환일을 미리 등록하면 예정일 전까지 계약직·기존 직위를 유지하고, 예정일 도래 후 정규직과 직위 ‘사원(생산)’이 함께 적용됩니다. 접속된 사용자가 없을 때는 다음 로그인·동기화 후 처리됩니다.</div>
+ <div class="notice">계약기간 = <b>입사한 월을 1개월째로 하여 3개월째 마지막 날</b>. 예: 10월 19일 입사 → 12월 31일 만료. 직위 또는 직급이 정확히 <b>‘사원’ 또는 ‘계약직’</b>인 직원만 전환 대상에 포함됩니다. <b>‘사원(생산)’은 제외</b>하며, 고용형태가 정규직으로 확정된 직원도 제외합니다. 과거의 서로 다른 값이 확인되면 직원 수정에서 함께 정정하세요. 전환 예정일을 미리 등록하면 적용일 전에는 기존 직원 정보를 유지하고, 예정일에 선택한 고용형태·직위·직급이 함께 적용됩니다. 기본값은 정규직 / 사원(생산) / T1입니다. 접속된 사용자가 없을 때는 다음 로그인·동기화 후 처리됩니다.</div>
  <section class="panel"><div class="report-head"><h2>계약직 · 정규직 전환 대상 (${fmt(total)}명)</h2><button class="btn" onclick="downloadExcel('정규직전환대상')">대상자 Excel</button></div><div class="tablewrap"><table><thead><tr><th>사번</th><th>성명</th><th>법인</th><th>부서</th><th>직위</th><th>직급</th><th>입사일</th><th>계약 만료일</th><th>구분</th><th>처리</th></tr></thead><tbody>${tableRows(pending)||'<tr><td colspan="10" class="empty">정규직 전환 대상자가 없습니다.</td></tr>'}</tbody></table></div></section>
  <section class="panel"><div class="report-head"><h2>정규직 전환 완료 (${fmt(converted.length)}명)</h2><button type="button" class="btn" onclick="window.hrBulkEstimateRegularDates()">전환일 미기록자 일괄 계산·저장</button></div><div class="hint">실제 전환일은 유지하고, 전환일이 없는 정규직 직원만 입사월 포함 3개월째 말일의 다음 날로 계산해 별도로 저장합니다. 계산일은 실제 확정일이 아닙니다.</div><div class="tablewrap"><table><thead><tr><th>사번</th><th>성명</th><th>법인</th><th>부서</th><th>입사일</th><th>전환일</th><th>수정</th></tr></thead><tbody>${converted.map(e=>`<tr><td>${esc(e.employee_no)}</td><td><button class="btn tiny" data-interview-id="${esc(String(e.id))}">${esc(e.name)}</button></td><td>${esc(e.corporation)}</td><td>${esc(e.department)}</td><td>${esc(e.hire_date||'')}</td><td>${esc(e.conversion_date||'')}</td><td><button class="btn tiny" data-conversion-id="${esc(String(e.id))}">전환일 수정</button></td></tr>`).join('')||'<tr><td colspan="7" class="empty">전환 완료 기록이 없습니다.</td></tr>'}</tbody></table></div></section>`}
  render=function(){if(view===newView){if(typeof session!=='undefined'&&!session){view='cloud';return currentRender()}document.getElementById('heading').textContent=names[newView][0];document.getElementById('subheading').textContent=names[newView][1];document.getElementById('content').innerHTML=conversionView();document.querySelectorAll('#content [data-conversion-id]').forEach(b=>b.addEventListener('click',()=>window.openConversion(b.dataset.conversionId)));document.querySelectorAll('#content [data-interview-id]').forEach(b=>b.addEventListener('click',()=>window.openInterview(b.dataset.interviewId)));document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===newView));return}currentRender()};
@@ -11429,9 +11429,25 @@ window.__hrOrgChartR28={version:'R28',reconcile,issues,decorate,isLeaderRole,uni
   if(at>day)return {state:'future',date:at};
   if(S(employee?.status)==='퇴사')return {state:'blocked',reason:'퇴사 처리된 직원'};
   if(S(employee?.employment_type)==='정규직')return {state:'blocked',reason:'이미 정규직으로 등록됨 · 중복 전환 확인 필요'};
-  const pos=S(employee?.position);
-  if(!START_LABELS.has(pos)&&pos!==LABEL)return {state:'blocked',reason:'현재 직위 확인 필요'};
   if(validDay(employee?.scheduled_exit_date)&&S(employee.scheduled_exit_date)<=at)return {state:'blocked',reason:'퇴사 예정일이 전환일과 같거나 빠름'};
+  // R33 records a snapshot at reservation. A subsequent personnel change must not
+  // silently overwrite a modified position/grade/employment category.
+  const snapshots=[['scheduled_conversion_expected_employment_type','employment_type','고용형태'],
+   ['scheduled_conversion_expected_position','position','직위'],
+   ['scheduled_conversion_expected_grade','grade','직급']];
+  const hasSnapshot=snapshots.some(([key])=>Object.prototype.hasOwnProperty.call(employee,key));
+  if(hasSnapshot){
+   for(const [expected,current,label] of snapshots)if(Object.prototype.hasOwnProperty.call(employee,expected)&&S(employee[expected])!==S(employee[current]))
+    return {state:'blocked',reason:'예약 이후 '+label+' 변경됨 · 확인 필요'};
+  }else{
+   // Older R31/R32 reservations have no snapshot, retain the original safety rule.
+   const pos=S(employee.position);
+   if(!START_LABELS.has(pos)&&pos!==LABEL)return {state:'blocked',reason:'현재 직위 확인 필요'};
+  }
+  const destType=S(employee.scheduled_conversion_target_employment_type)||'정규직';
+  const destPosition=S(employee.scheduled_conversion_target_position)||LABEL;
+  const destGrade=S(employee.scheduled_conversion_target_grade)||(START_LABELS.has(S(employee.grade))?'T1':S(employee.grade));
+  if(destType!=='정규직'||!destPosition||!destGrade)return {state:'blocked',reason:'전환 후 고용형태·직위·직급 확인 필요'};
   return {state:'due',date:at};
  }
  function pendingReview(){
@@ -11443,20 +11459,31 @@ window.__hrOrgChartR28={version:'R28',reconcile,issues,decorate,isLeaderRole,uni
  }
  function apply(employee,at){
   const before={employmentType:S(employee.employment_type),position:S(employee.position),grade:S(employee.grade)};
-  employee.employment_type='정규직';
-  employee.position=LABEL;
-  // Preserve R30's existing promotion from legacy grade labels; do not overwrite T grades.
-  if(START_LABELS.has(before.grade))employee.grade=LABEL;
+  const target={employmentType:S(employee.scheduled_conversion_target_employment_type)||'정규직',
+   position:S(employee.scheduled_conversion_target_position)||LABEL,
+   grade:S(employee.scheduled_conversion_target_grade)||(START_LABELS.has(before.grade)?'T1':before.grade)};
+  employee.employment_type=target.employmentType;
+  employee.position=target.position;
+  employee.grade=target.grade;
+  if(before.grade!==target.grade&&/^T[1-6]$/.test(target.grade)){
+   employee.hr_record_card=employee.hr_record_card&&typeof employee.hr_record_card==='object'&&!Array.isArray(employee.hr_record_card)?employee.hr_record_card:{};
+   employee.hr_record_card.t_grade_year_override='1';
+   employee.hr_record_card.t_grade_year_override_year=Number(at.slice(0,4));
+   delete employee.t_grade_year_override;
+   delete employee.t_grade_year_override_year;
+  }
   employee.conversion_date=at;
   delete employee.scheduled_conversion_date;
+  for(const field of ['scheduled_conversion_target_employment_type','scheduled_conversion_target_position','scheduled_conversion_target_grade',
+   'scheduled_conversion_expected_employment_type','scheduled_conversion_expected_position','scheduled_conversion_expected_grade'])delete employee[field];
   db.history??=[];
   db.history.unshift({
-   id:typeof uid==='function'?uid():Date.now(),
-   employee_id:employee.id,event_date:at,event_type:'정규직전환',
+   id:typeof uid==='function'?uid():Date.now(),employee_id:employee.id,event_date:at,event_type:'정규직전환',
    title:'정규직 전환 (예약 자동 적용)',
-   description:[`고용형태: ${before.employmentType||'미확인'} → 정규직`,
-    ...(before.position!==LABEL?[`직위: ${before.position||'-'} → ${LABEL}`]:[]),
-    ...(before.grade!==S(employee.grade)?[`직급: ${before.grade||'-'} → ${employee.grade}`]:[]),
+   description:[`고용형태: ${before.employmentType||'미확인'} → ${target.employmentType}`,
+    `직위: ${before.position||'-'} → ${target.position}`,
+    `직급: ${before.grade||'-'} → ${target.grade}`,
+    ...(before.grade!==target.grade&&/^T[1-6]$/.test(target.grade)?['직급년차: 1년차']:[]),
     '전환 예정일 도래에 따라 자동 적용'].join(' / '),
    department:employee.department,grade:employee.grade
   });
@@ -11572,6 +11599,160 @@ window.__hrOrgChartR28={version:'R28',reconcile,issues,decorate,isLeaderRole,uni
   openFromContract(trigger.dataset.r32Convert);
  });
  window.__hrContractConversionR32={version:'R32',eligible,decorate,openFromContract};
+})();
+</script>
+
+
+<style id="hrRegularConversionR33Style">
+#modalBody .hr-r33-targets{grid-column:1/-1;border:1px solid #d5e1ef;border-radius:11px;background:#f7faff;padding:12px 14px}
+#modalBody .hr-r33-targets h3{font-size:14px;margin:0 0 9px;color:#173b64}
+#modalBody .hr-r33-targets .formgrid{margin:0;gap:10px}
+#modalBody .hr-r33-targets label{font-weight:700}
+#modalBody .hr-r33-targets select{width:100%;min-height:40px}
+#modalBody .hr-r33-status{margin-top:10px;line-height:1.6}
+</style>
+<script id="hrRegularConversionR33Script">
+/* R33: shared conversion targets for the regular-conversion and separate-contract rosters.
+   Only scheduled employee fields are saved; no direct update occurs before the effective day. */
+(function(){
+ 'use strict';
+ const S=x=>String(x??'').trim();
+ const esc=x=>S(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\u0027':'&#39;'}[c]));
+ const validDay=day=>window.__hrRegularConversionR31?.validDay?.(day)===true;
+ const currentDay=()=>window.__hrRegularConversionR31?.currentDay?.()||new Date().toISOString().slice(0,10);
+ const person=id=>(db.employees||[]).find(e=>S(e.id)===S(id));
+ const FIELDS=['scheduled_conversion_target_employment_type','scheduled_conversion_target_position','scheduled_conversion_target_grade',
+   'scheduled_conversion_expected_employment_type','scheduled_conversion_expected_position','scheduled_conversion_expected_grade'];
+ const isT=value=>/^T[1-6]$/.test(S(value));
+ const isStart=value=>['사원','계약직'].includes(S(value));
+ function options(values,current){
+  const unique=[...new Set([...values,S(current)].filter(Boolean))];
+  return unique.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+ }
+ function grades(){return ['T1','T2','T3','T4','T5','T6','사원(생산)',...db.employees.map(e=>S(e.grade)).filter(x=>x&&x!=='계약직')];}
+ function positions(){return ['사원(생산)','사원','주임','대리','과장','차장','부장',...db.employees.map(e=>S(e.position)).filter(x=>x&&x!=='계약직')];}
+ function initialGrade(e){
+  if(S(e.scheduled_conversion_target_grade))return S(e.scheduled_conversion_target_grade);
+  if(S(e.employment_type)==='정규직')return S(e.grade)||'T1';
+  return isT(e.grade)?S(e.grade):'T1';
+ }
+ function openConversion(id){
+  const e=person(id);if(!e)return alert('대상 직원을 찾을 수 없습니다.');
+  const pending=S(e.scheduled_conversion_date),actual=S(e.conversion_date),already=S(e.employment_type)==='정규직';
+  const action=already?(actual?'정규직 전환':'입사 시 정규직'):(pending?'정규직 전환':'정규직 전환');
+  const contract=window.__hrIsSeparateContract?.(e)||Boolean(S(e.contract_start_date)||S(e.contract_end_date));
+  const note=contract?`계약 시작일: <b>${esc(e.contract_start_date||'미등록')}</b> · 계약 종료일: <b>${esc(e.contract_end_date||'미등록')}</b>`
+   :`입사일: <b>${esc(e.hire_date||'미등록')}</b> · 직원 유형에 맞는 계약 기준을 확인하세요.`;
+  const targetType=S(e.scheduled_conversion_target_employment_type)||'정규직';
+  const targetPosition=S(e.scheduled_conversion_target_position)||(already?S(e.position):'사원(생산)');
+  const targetGrade=initialGrade(e);
+  modal(e.name+' · 정규직 전환 예약 / 변경',`
+   <div class="notice">${note}<div class="hint" style="margin-top:6px">현재 정보: ${esc(e.employment_type||'미확인')} / ${esc(e.position||'-')} / ${esc(e.grade||'-')}</div></div>
+   <div class="formgrid">
+    <label>처리 구분<select id="convType">
+      <option value="정규직 전환">정규직 전환 예약 / 실행</option>
+      <option value="계약직">예약 취소 · 기존 고용형태 유지</option>
+      <option value="입사 시 정규직">입사 시부터 정규직 (분류 정정)</option>
+    </select></label>
+    <label id="convDateLabel">정규직 전환일 *<input type="date" id="convDate" value="${esc(pending||actual)}"></label>
+    <section class="hr-r33-targets" id="convTargets">
+      <h3>전환일에 적용할 직원 정보</h3>
+      <div class="formgrid">
+       <label>고용형태 *<select id="convEmploymentType">${options(['정규직'],targetType)}</select></label>
+       <label>직위 *<select id="convPosition">${options(positions(),targetPosition)}</select></label>
+       <label>직급 *<select id="convGrade">${options(grades(),targetGrade)}</select></label>
+      </div>
+      <p class="hint" style="margin:9px 0 0">기본값: 정규직 / 사원(생산) / T1. 기존 예약의 선택값은 유지됩니다. 직급이 새 T직급으로 바뀌면 적용일부터 직급년차를 1년차로 기록합니다.</p>
+    </section>
+   </div>
+   <p class="hint hr-r33-status" id="convR33Message">미래 날짜로 저장하면 적용일 전에는 현재 고용형태·직위·직급이 바뀌지 않습니다. 적용일 이후 첫 정상 접속·동기화 시 선택한 값이 함께 적용됩니다.</p>
+   <div class="modalactions"><button type="button" class="btn" id="convCancel">닫기</button><button type="button" class="btn primary" id="convSave">전환 저장</button></div>`);
+  document.getElementById('convType').value=action;
+  document.getElementById('convEmploymentType').value=targetType;
+  document.getElementById('convPosition').value=targetPosition;
+  document.getElementById('convGrade').value=targetGrade;
+  const toggle=()=>{
+    const type=S(document.getElementById('convType')?.value);
+    const regular=type==='정규직 전환';
+    document.getElementById('convDateLabel').style.display=regular?'flex':'none';
+    document.getElementById('convDate').disabled=!regular;
+    document.getElementById('convTargets').style.display=type==='계약직'?'none':'block';
+    const title=document.getElementById('convR33Message');
+    title.textContent=type==='계약직'?'예약을 취소하면 예정일과 예정 변경값을 삭제하고 현재 직원 정보를 유지합니다.':
+     type==='입사 시 정규직'?'입사 당시 정규직으로 분류를 정정합니다. 전환일 기록을 새로 만들지 않습니다.':
+     '전환일 이전에는 현재 직원 정보가 유지되고, 전환일에 선택한 고용형태·직위·직급이 적용됩니다.';
+  };
+  document.getElementById('convType').addEventListener('change',toggle);toggle();
+  document.getElementById('convCancel').addEventListener('click',closeModal);
+  document.getElementById('convSave').addEventListener('click',()=>saveConversion(id));
+ }
+ function assignGradeYear(e,from,to,day){
+  if(from===to||!isT(to))return;
+  e.hr_record_card=e.hr_record_card&&typeof e.hr_record_card==='object'&&!Array.isArray(e.hr_record_card)?e.hr_record_card:{};
+  e.hr_record_card.t_grade_year_override='1';
+  e.hr_record_card.t_grade_year_override_year=Number(day.slice(0,4));
+  delete e.t_grade_year_override;delete e.t_grade_year_override_year;
+ }
+ function saveConversion(id){
+  if(typeof window.__hrCloudConnected==='function'&&!window.__hrCloudConnected())return alert('공동 DB 연결을 확인한 뒤 저장해 주세요.');
+  const e=person(id);if(!e)return alert('대상 직원을 다시 조회해 주세요.');
+  const action=S(document.getElementById('convType')?.value);
+  const date=S(document.getElementById('convDate')?.value);
+  const target={employment_type:S(document.getElementById('convEmploymentType')?.value),
+    position:S(document.getElementById('convPosition')?.value),grade:S(document.getElementById('convGrade')?.value)};
+  if(!['정규직 전환','계약직','입사 시 정규직'].includes(action))return alert('전환 유형을 선택해 주세요.');
+  if(action==='정규직 전환'&&(!validDay(date)||(e.hire_date&&date<e.hire_date)))return alert('입사일 이후의 유효한 전환일을 지정하세요.');
+  if(action!=='계약직'&&(!target.employment_type||!target.position||!target.grade))return alert('전환 후 고용형태·직위·직급을 모두 선택하세요.');
+  if(action!=='계약직'&&target.employment_type!=='정규직')return alert('정규직 전환의 고용형태는 정규직으로 선택해야 합니다.');
+  if(S(e.status)==='퇴사'&&action!=='계약직')return alert('퇴사 처리된 직원은 전환할 수 없습니다.');
+  if(action==='정규직 전환'&&validDay(e.scheduled_exit_date)&&e.scheduled_exit_date<=date)return alert('퇴사 예정일이 전환일과 같거나 빠릅니다. 퇴사 예정 정보를 먼저 확인하세요.');
+  const today=currentDay(),future=action==='정규직 전환'&&date>today;
+  const previous={type:S(e.employment_type),position:S(e.position),grade:S(e.grade),date:S(e.conversion_date),scheduled:S(e.scheduled_conversion_date)};
+  const beforeRecord=JSON.stringify([previous,...FIELDS.map(k=>e[k]??null)]);
+  // Cancellation only drops the pending reservation and never demotes an already regular employee.
+  if(action==='계약직'&&previous.type==='정규직'&&!previous.scheduled)return alert('완료된 정규직 전환은 예약 취소로 되돌릴 수 없습니다. 인사정보 수정 절차를 이용하세요.');
+  const destination=action==='계약직'?{...previous}:future?{...previous}:{type:'정규직',position:target.position,grade:target.grade,date:action==='정규직 전환'?date:'',scheduled:''};
+  const intended=[action==='계약직'?previous.type:future?previous.type:'정규직',future?date:'',future?'':action==='정규직 전환'?date:'',
+    action==='계약직'?previous.position:future?previous.position:target.position,
+    action==='계약직'?previous.grade:future?previous.grade:target.grade,
+    ...FIELDS.map(k=>future?({scheduled_conversion_target_employment_type:target.employment_type,scheduled_conversion_target_position:target.position,
+       scheduled_conversion_target_grade:target.grade,scheduled_conversion_expected_employment_type:previous.type,
+       scheduled_conversion_expected_position:previous.position,scheduled_conversion_expected_grade:previous.grade})[k]:null)];
+  if(beforeRecord===JSON.stringify([{type:intended[0],position:intended[3],grade:intended[4],date:intended[2],scheduled:intended[1]},...intended.slice(5)])){closeModal();return;}
+  const description=action==='계약직'?'기존 예약을 취소합니다. 현재 고용정보는 유지됩니다.':future?'전환 예정일에 선택한 세 항목을 적용하도록 예약합니다.':'지정한 전환일 기준으로 선택한 정보를 적용합니다.';
+  if(!confirm(`${S(e.name)} / ${description}\n\n전환일: ${action==='계약직'?'예약 취소':action==='입사 시 정규직'?'입사 시':date}\n고용형태: ${target.employment_type}\n직위: ${target.position}\n직급: ${target.grade}\n계속하시겠습니까?`))return;
+  for(const k of FIELDS)delete e[k];
+  if(action==='계약직'){
+    delete e.scheduled_conversion_date;
+  }else if(future){
+    e.scheduled_conversion_date=date;
+    e.scheduled_conversion_target_employment_type=target.employment_type;
+    e.scheduled_conversion_target_position=target.position;
+    e.scheduled_conversion_target_grade=target.grade;
+    e.scheduled_conversion_expected_employment_type=previous.type;
+    e.scheduled_conversion_expected_position=previous.position;
+    e.scheduled_conversion_expected_grade=previous.grade;
+  }else{
+    e.employment_type=target.employment_type;
+    e.position=target.position;
+    e.grade=target.grade;
+    assignGradeYear(e,previous.grade,target.grade,date||today);
+    e.conversion_date=action==='정규직 전환'?date:'';
+    delete e.scheduled_conversion_date;
+  }
+  db.history??=[];
+  const title=action==='계약직'?'정규직 전환 예약 취소':future?'정규직 전환 예정 등록/수정':action==='입사 시 정규직'?'입사 고용형태 정정':'정규직 전환';
+  db.history.unshift({id:typeof uid==='function'?uid():Date.now(),employee_id:e.id,event_date:future||action==='계약직'?today:date||today,
+   event_type:future?'정규직전환예정':action==='계약직'?'정규직전환예정취소':action==='입사 시 정규직'?'고용형태정정':'정규직전환',
+   title,description:[`고용형태: ${previous.type||'-'} → ${action==='계약직'?previous.type:target.employment_type}`,
+    `직위: ${previous.position||'-'} → ${action==='계약직'?previous.position:target.position}`,
+    `직급: ${previous.grade||'-'} → ${action==='계약직'?previous.grade:target.grade}`,
+    ...(future?[`전환 예정일: ${date}`]:[])].join(' / '),department:e.department,grade:e.grade});
+  closeModal();commit(title,`${e.employee_no} / ${e.name} / ${title}`);
+ }
+ window.openConversion=openConversion;
+ window.saveConversion=saveConversion;
+ window.__hrRegularConversionR33={version:'R33',openConversion,saveConversion,targets:()=>FIELDS.slice()};
 })();
 </script>
 
