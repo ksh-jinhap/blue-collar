@@ -11509,4 +11509,70 @@ window.__hrOrgChartR28={version:'R28',reconcile,issues,decorate,isLeaderRole,uni
 })();
 </script>
 
+
+<style id="hrContractConversionR32Style">
+/* R32: additional regular conversion entry point for separately managed contract employees. */
+#content .hr-contract-conversion-actions{display:flex;align-items:center;gap:5px;white-space:nowrap}
+#content .hr-contract-conversion-actions .btn{white-space:nowrap}
+#content .hr-contract-conversion-date{display:block;margin-top:5px;color:#175e9c;font-size:11px;line-height:1.25;font-weight:700;white-space:nowrap}
+</style>
+<script id="hrContractConversionR32Script">
+/* R32: reuse R31's conversion modal/save/automatic effective-date engine; do not introduce
+   a second scheduling store, and do not change the contract roster classification. */
+(function(){
+ 'use strict';
+ const PAGE='contractRoster';
+ const str=value=>String(value??'').trim();
+ const eligible=e=>!!e&&str(e.status)!=='퇴사'&&str(e.status)!=='입사예정'&&str(e.position)==='계약직'&&str(e.grade)==='계약직'&&str(e.employment_type)==='계약직';
+ const person=id=>(db.employees||[]).find(e=>String(e.id)===String(id));
+ function decorate(){
+  if(view!==PAGE)return;
+  const table=document.querySelector('#content table.hr-contract-roster');
+  if(!table)return;
+  for(const row of table.querySelectorAll('tbody tr')){
+   const edit=row.querySelector('[data-contract-edit]');
+   if(!edit)continue;
+   const target=person(edit.dataset.contractEdit);
+   if(!eligible(target))continue;
+   const td=edit.closest('td');
+   if(!td||td.querySelector('[data-r32-convert]'))continue;
+   const holder=document.createElement('div');holder.className='hr-contract-conversion-actions';
+   edit.replaceWith(holder);holder.appendChild(edit);
+   const btn=document.createElement('button');btn.type='button';btn.className='btn tiny primary';btn.textContent='전환처리';
+   btn.dataset.r32Convert=String(target.id);holder.appendChild(btn);
+   const date=str(target.scheduled_conversion_date);
+   if(/^\d{4}-\d{2}-\d{2}$/.test(date)){
+    const note=document.createElement('small');note.className='hr-contract-conversion-date';
+    note.textContent='전환 예정: '+date;td.appendChild(note);
+   }
+  }
+ }
+ const previousRender=render;
+ render=function(){const result=previousRender.apply(this,arguments);decorate();return result;};
+ function openFromContract(id){
+  const employee=person(id);
+  if(!eligible(employee)){alert('현재 계약직 대상이 아닙니다. 다시 조회해 주세요.');render();return;}
+  if(typeof window.openConversion!=='function')return alert('정규직 전환 기능을 불러올 수 없습니다. 새로고침 후 다시 시도해 주세요.');
+  window.openConversion(String(employee.id));
+  // Unlike the three-month conversion list, this roster records explicit contract dates.
+  const notice=document.querySelector('#modalBody .notice');
+  if(notice){
+   const from=str(employee.contract_start_date)||'미등록';
+   const to=str(employee.contract_end_date)||'미등록';
+   const hint=document.createElement('p');hint.className='hint hr-contract-conv-details';
+   hint.textContent='계약직 관리 대상 · 계약 시작일: '+from+' · 계약 종료일: '+to+' (등록된 계약기간 기준)';
+   notice.replaceWith(hint);
+  }
+ }
+ document.addEventListener('click',event=>{
+  const trigger=event.target.closest?.('[data-r32-convert]');
+  if(!trigger)return;
+  event.preventDefault();
+  if(view!==PAGE)return;
+  openFromContract(trigger.dataset.r32Convert);
+ });
+ window.__hrContractConversionR32={version:'R32',eligible,decorate,openFromContract};
+})();
+</script>
+
 </body></html>
